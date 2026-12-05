@@ -25,6 +25,9 @@ export interface Me {
   expired: boolean;
   expires_at: string;
   remaining_text: string;
+  /** on the free trial hour (servers older than 2026-12-05 don't send it) */
+  trial?: boolean;
+  endless?: boolean;
 }
 
 export interface BestServer {

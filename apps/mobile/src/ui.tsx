@@ -1,6 +1,6 @@
 // Design system: the miiboost.ru landing is the reference (public/css/redesign.css) — its colour tokens,
 // light/dark by system theme, Unbounded / Golos Text / IBM Plex Mono, and the cut-corner shapes.
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -20,7 +20,9 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Path, Polygon } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Polygon, RadialGradient, Stop } from 'react-native-svg';
+
+import { store } from './platform';
 
 const LIGHT = {
   mist: '#F2F6FC',
@@ -36,6 +38,10 @@ const LIGHT = {
   warn: '#C9861A',
   warnTint: 'rgba(201,134,26,0.12)',
   bad: '#D64545',
+  badTint: 'rgba(214,69,69,0.12)',
+  cardLine: 'rgba(14,23,41,0.09)',
+  // power button when connected: the site's green gradient
+  go: ['#2BC46F', '#1E9E58'] as [string, string],
 };
 const DARK: typeof LIGHT = {
   mist: '#0A1220',
@@ -51,6 +57,9 @@ const DARK: typeof LIGHT = {
   warn: '#E0A83C',
   warnTint: 'rgba(224,168,60,0.14)',
   bad: '#E0625C',
+  badTint: 'rgba(224,98,92,0.16)',
+  cardLine: 'rgba(234,241,252,0.10)',
+  go: ['#3FD27F', '#1E9E58'] as [string, string],
 };
 export type Palette = typeof LIGHT;
 
@@ -61,6 +70,7 @@ export const F = {
   medium: 'GolosText_500Medium',
   semi: 'GolosText_600SemiBold',
   mono: 'IBMPlexMono_500Medium',
+  monoBold: 'IBMPlexMono_600SemiBold',
 };
 
 function makeStyles(C: Palette) {
@@ -91,7 +101,7 @@ function makeStyles(C: Palette) {
     btnText: { fontFamily: F.semi, fontSize: 15.5, color: '#FFFFFF' },
     link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     linkText: { fontFamily: F.semi, fontSize: 14.5, color: C.signal },
-    card: { padding: 18, gap: 12 },
+    card: { padding: 16, gap: 12, borderRadius: 16, borderWidth: 1, borderColor: C.cardLine, backgroundColor: C.paper },
     input: {
       backgroundColor: C.paper,
       borderWidth: 1.5,
@@ -112,9 +122,32 @@ const THEMES = {
   dark: { C: DARK, s: makeStyles(DARK), dark: true },
 };
 
-/** Colours and styles for the current system theme (light or dark, like the site). */
+export type ThemePref = 'system' | 'light' | 'dark';
+let themePref: ThemePref = 'system';
+const themeListeners = new Set<() => void>();
+const subscribeTheme = (f: () => void) => (themeListeners.add(f), () => void themeListeners.delete(f));
+
+/** Loads the saved choice (call once at boot). */
+export async function loadThemePref() {
+  const v = await store.get('theme').catch(() => null);
+  if (v === 'light' || v === 'dark') setThemePref(v, false);
+}
+
+export function setThemePref(p: ThemePref, save = true) {
+  themePref = p;
+  if (save) store.set('theme', p).catch(() => {});
+  themeListeners.forEach((f) => f());
+}
+
+export function useThemePref() {
+  return useSyncExternalStore(subscribeTheme, () => themePref);
+}
+
+/** Colours and styles: the user's choice in Settings, or the system theme (light or dark, like the site). */
 export function useTheme() {
-  return THEMES[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  const pref = useThemePref();
+  const system = useColorScheme();
+  return THEMES[(pref === 'system' ? system : pref) === 'dark' ? 'dark' : 'light'];
 }
 
 /**
@@ -129,11 +162,14 @@ export function Cut({
   stroke,
   strokeWidth = 1.5,
   comet,
+  gradient,
   style,
   children,
 }: {
   cut?: number;
   fill?: string;
+  /** top-left → bottom-right gradient instead of fill */
+  gradient?: [string, string];
   stroke?: string;
   strokeWidth?: number;
   /** colour of a light that runs around the border (a loader); the stroke stays as a dim track */
@@ -152,11 +188,20 @@ export function Cut({
   const tail = p * 0.3;
   const head = p * 0.1;
   const offset = run.interpolate({ inputRange: [0, 1], outputRange: [0, -p] });
+  const gid = 'g' + useId().replace(/[^a-zA-Z0-9]/g, ''); // svg ids are global on web
   return (
     <View style={style} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {w > 0 && (
         <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Polygon points={points} fill={fill ?? 'none'} stroke={stroke} strokeWidth={stroke ? strokeWidth : 0} />
+          {gradient && (
+            <Defs>
+              <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor={gradient[0]} />
+                <Stop offset="1" stopColor={gradient[1]} />
+              </LinearGradient>
+            </Defs>
+          )}
+          <Polygon points={points} fill={gradient ? `url(#${gid})` : fill ?? 'none'} stroke={stroke} strokeWidth={stroke ? strokeWidth : 0} />
           {comet && (
             <>
               <AnimatedPolygon points={points} fill="none" stroke={comet} strokeOpacity={0.35} strokeWidth={strokeWidth} strokeDasharray={[tail, p - tail]} strokeDashoffset={offset} />
@@ -213,7 +258,8 @@ const ICONS: Record<string, string[]> = {
 
 export function Icon({ name, size = 22, color }: { name: keyof typeof ICONS; size?: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    // position relative: on web the absolutely positioned background of Cut would otherwise paint over the icon
+    <Svg width={size} height={size} style={{ position: 'relative' }} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       {name === 'settings' && <Circle cx={12} cy={12} r={3} />}
       {name === 'help' && <Circle cx={12} cy={12} r={10} />}
       {ICONS[name].map((d) => (
@@ -347,22 +393,18 @@ export function Btn({
 
 export function Card({ children, style, tint }: { children: ReactNode; style?: StyleProp<ViewStyle>; tint?: boolean }) {
   const { C, s } = useTheme();
-  return (
-    <Cut cut={14} fill={tint ? C.tint : C.paper} stroke={tint ? C.signal : C.line} strokeWidth={1} style={[s.card, style]}>
-      {children}
-    </Cut>
-  );
+  return <View style={[s.card, tint && { backgroundColor: C.tint, borderColor: C.signal }, style]}>{children}</View>;
 }
 
-/** Small mono label on a tinted cut box, like the site's "БЕЗ РЕГИСТРАЦИИ". */
-export function Eyebrow({ children, color }: { children: string; color?: 'signal' | 'ok' | 'warn' }) {
+/** Section label: a small tinted pill, like «ПОДПИСКА» on the site's app mockup. */
+export function Eyebrow({ children, color }: { children: string; color?: 'signal' | 'ok' | 'warn' | 'bad' }) {
   const { C } = useTheme();
-  const fg = color === 'ok' ? C.ok : color === 'warn' ? C.warn : C.signalDeep;
-  const bg = color === 'ok' ? C.okTint : color === 'warn' ? C.warnTint : C.tint;
+  const fg = color === 'ok' ? C.ok : color === 'warn' ? C.warn : color === 'bad' ? C.bad : C.signalDeep;
+  const bg = color === 'ok' ? C.okTint : color === 'warn' ? C.warnTint : color === 'bad' ? C.badTint : C.tint;
   return (
-    <Cut cut={7} fill={bg} style={{ alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 6 }}>
-      <Text style={{ fontFamily: F.mono, fontSize: 11.5, letterSpacing: 0.8, color: fg }}>{children.toUpperCase()}</Text>
-    </Cut>
+    <View style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: bg }}>
+      <Text style={{ fontFamily: F.semi, fontSize: 11, letterSpacing: 0.44, color: fg }}>{children.toUpperCase()}</Text>
+    </View>
   );
 }
 
@@ -372,16 +414,16 @@ export function Option({ icon, title, sub, onPress }: { icon: keyof typeof ICONS
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title}>
       {({ pressed }) => (
-        <Cut cut={14} fill={pressed ? C.tint : C.paper} stroke={pressed ? C.signal : C.line} strokeWidth={1} style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 14 }]}>
-          <Cut cut={8} fill={C.tint} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 14 }, pressed && { backgroundColor: C.tint, borderColor: C.signal }]}>
+          <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: C.tint, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={icon} color={C.signal} />
-          </Cut>
+          </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={s.strong}>{title}</Text>
             <Text style={s.soft}>{sub}</Text>
           </View>
           <Icon name="next" color={C.soft} size={20} />
-        </Cut>
+        </View>
       )}
     </Pressable>
   );

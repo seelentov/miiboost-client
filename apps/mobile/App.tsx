@@ -11,7 +11,7 @@ import { Welcome } from './src/screens/Welcome';
 import { loadFonts } from './src/fonts';
 import { ready } from './src/platform';
 import { Account, loadAccount } from './src/session';
-import { Btn, ErrorText, Logo, Screen, TopBar, useTheme } from './src/ui';
+import { Btn, ErrorText, Logo, Screen, TopBar, loadThemePref, useTheme } from './src/ui';
 
 // Two main screens (Connect, Settings) plus Help and Support on top; no router needed for that.
 type View_ = { name: 'connect' } | { name: 'settings' } | { name: 'help'; topic: string; back: View_ } | { name: 'support' };
@@ -28,7 +28,7 @@ export default function App() {
     try {
       // fonts: a missing one only falls back to the system font
       await ready;
-      const [a] = await Promise.all([loadAccount(), loadFonts().catch(() => {})]);
+      const [a] = await Promise.all([loadAccount(), loadFonts().catch(() => {}), loadThemePref()]);
       setAccount(a);
     } catch (e: any) {
       setBootError(e?.message || 'Нет связи с сервером');

@@ -1,11 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import Tunnel from '../../modules/awg-tunnel';
 import { appVersion, confirmAsk, isAndroid } from '../platform';
 import { Account, logout } from '../session';
-import { Btn, Card, Eyebrow, Hint, Option, Screen, TopBar, useTheme } from '../ui';
+import { Btn, Card, Eyebrow, F, Hint, Option, Screen, ThemePref, TopBar, setThemePref, useTheme, useThemePref } from '../ui';
 
 export function Settings({
   account,
@@ -49,7 +49,7 @@ export function Settings({
 
       <Card>
         <Eyebrow>Ключ для входа</Eyebrow>
-        <Hint>С ним можно войти в этот аккаунт на другом телефоне или на сайте miiboost.ru. Никому его не передавайте.</Hint>
+        <Hint>С ним можно войти в этот аккаунт на другом устройстве или на сайте miiboost.ru. Никому его не передавайте.</Hint>
         {showKey ? (
           <>
             <Text style={s.mono} selectable>
@@ -73,11 +73,47 @@ export function Settings({
         </Card>
       )}
 
+      <Card>
+        <Eyebrow>Оформление</Eyebrow>
+        <ThemeSwitch />
+      </Card>
+
       <Option icon="help" title="Инструкция" sub="Как подключиться и что делать, если не работает" onPress={() => onHelp('start')} />
       <Option icon="chat" title="Поддержка" sub="Ответим здесь и на вашу почту" onPress={onSupport} />
 
       <Btn title="Выйти из аккаунта" kind="danger" onPress={askLogout} />
       <Text style={[s.mono, { textAlign: 'center' }]}>Mii Boost {appVersion()}</Text>
     </Screen>
+  );
+}
+
+const THEME_OPTIONS: [ThemePref, string][] = [
+  ['light', 'Светлая'],
+  ['dark', 'Тёмная'],
+  ['system', 'Как в системе'],
+];
+
+function ThemeSwitch() {
+  const { C } = useTheme();
+  const pref = useThemePref();
+  return (
+    <View style={{ flexDirection: 'row', gap: 6, padding: 4, borderRadius: 12, backgroundColor: C.mist }} accessibilityRole="radiogroup">
+      {THEME_OPTIONS.map(([value, label]) => {
+        const on = pref === value;
+        return (
+          <Pressable
+            key={value}
+            onPress={() => setThemePref(value)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            style={{ flex: 1, minHeight: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.paper : 'transparent', borderWidth: 1, borderColor: on ? C.cardLine : 'transparent' }}
+          >
+            <Text style={{ fontFamily: on ? F.semi : F.body, fontSize: 13.5, color: on ? C.ink : C.soft }} numberOfLines={1}>
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
