@@ -1,0 +1,139 @@
+// Mii Boost desktop: the phone app's screens (Expo web export in ../web) in a Tauri window.
+// The tunnel itself runs in mii-helper (../helper), a root daemon / Windows service; the commands
+// below relay to it over a local socket (Linux, macOS) or named pipe (Windows).
+use serde::Serialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::{BufRead, BufReader, Write};
+
+#[cfg(windows)]
+const PIPE: &str = r"\\.\pipe\MiiBoostHelper";
+#[cfg(target_os = "linux")]
+const SOCK: &str = "/run/miiboost.sock";
+#[cfg(target_os = "macos")]
+const SOCK: &str = "/var/run/miiboost.sock";
+
+const NO_HELPER: &str = "Служба подключения Mii Boost не запущена. Переустановите приложение или перезагрузите компьютер";
+
+/// One request, one JSON line back; "error" in the answer becomes Err.
+fn helper(req: Value) -> Result<Value, String> {
+    let line = format!("{}\n", req);
+    #[cfg(windows)]
+    let stream = std::fs::OpenOptions::new().read(true).write(true).open(PIPE);
+    #[cfg(unix)]
+    let stream = std::os::unix::net::UnixStream::connect(SOCK);
+    let mut stream = stream.map_err(|_| NO_HELPER.to_string())?;
+    stream.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    let mut answer = String::new();
+    BufReader::new(stream).read_line(&mut answer).map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(&answer).map_err(|_| NO_HELPER.to_string())?;
+    match v.get("error").and_then(|e| e.as_str()) {
+        Some(e) => Err(e.to_string()),
+        None => Ok(v),
+    }
+}
+
+async fn helper_async(req: Value) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || helper(req)).await.map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct Info {
+    os: &'static str,
+    os_version: String,
+    arch: &'static str,
+    device_id: String,
+    version: String,
+}
+
+/// "win-" / "mac-" / "lnx-" + 32 hex of sha256 of the OS machine id: stable across reinstalls
+/// (so the login comes back) and the raw machine id never leaves the computer.
+fn device_id() -> String {
+    let (prefix, id) = (
+        if cfg!(windows) { "win" } else if cfg!(target_os = "macos") { "mac" } else { "lnx" },
+        machine_uid::get().unwrap_or_default(),
+    );
+    let digest = Sha256::digest(format!("miiboost:{id}").as_bytes());
+    let hex: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
+    format!("{prefix}-{hex}")
+}
+
+#[tauri::command]
+fn device_info(app: tauri::AppHandle) -> Info {
+    let os = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
+    let i = os_info::get();
+    let os_version = match os {
+        "linux" => format!("{} {}", i.os_type(), i.version()),
+        _ => i.version().to_string(),
+    };
+    Info { os, os_version, arch: std::env::consts::ARCH, device_id: device_id(), version: app.package_info().version.to_string() }
+}
+
+/// macOS: installs (or updates) the helper on the first connect; the system asks for the admin password.
+/// Windows and Linux: the installer did it, so this only checks that the service answers.
+#[tauri::command]
+async fn tunnel_prepare(app: tauri::AppHandle) -> Result<bool, String> {
+    let want = app.package_info().version.to_string();
+    let have = helper_async(json!({"cmd": "version"})).await.ok().and_then(|v| v["version"].as_str().map(String::from));
+    if have.as_deref() == Some(want.as_str()) {
+        return Ok(true);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let bin = exe.with_file_name("mii-helper");
+        let path = bin.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!(
+            "do shell script quoted form of \"{path}\" & \" install\" with prompt \"Mii Boost устанавливает службу подключения. Это нужно один раз.\" with administrator privileges"
+        );
+        let ok = tauri::async_runtime::spawn_blocking(move || {
+            std::process::Command::new("osascript").args(["-e", &script]).status().map(|s| s.success()).unwrap_or(false)
+        })
+        .await
+        .unwrap_or(false);
+        if !ok {
+            return Ok(false); // the user closed the password dialog
+        }
+        for _ in 0..30 {
+            if helper_async(json!({"cmd": "version"})).await.is_ok() {
+                return Ok(true);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        return Err(NO_HELPER.to_string());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // an older helper still works; the installer of the new version replaces it
+        if have.is_some() {
+            return Ok(true);
+        }
+        Err(NO_HELPER.to_string())
+    }
+}
+
+#[tauri::command]
+async fn tunnel_up(config: String) -> Result<(), String> {
+    helper_async(json!({"cmd": "up", "config": config})).await.map(|_| ())
+}
+
+#[tauri::command]
+async fn tunnel_down() -> Result<(), String> {
+    helper_async(json!({"cmd": "down"})).await.map(|_| ())
+}
+
+#[tauri::command]
+async fn tunnel_status() -> Value {
+    // no helper = not connected; the error shows up on "Подключить"
+    helper_async(json!({"cmd": "status"})).await.unwrap_or_else(|_| json!({"connected": false, "rxBytes": 0, "txBytes": 0, "lastHandshakeMs": 0}))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_http::init())
+        .invoke_handler(tauri::generate_handler![device_info, tunnel_prepare, tunnel_up, tunnel_down, tunnel_status])
+        .run(tauri::generate_context!())
+        .expect("error while running Mii Boost");
+}

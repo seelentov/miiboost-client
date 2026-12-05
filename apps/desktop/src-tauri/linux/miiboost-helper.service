@@ -1,0 +1,10 @@
+[Unit]
+Description=Mii Boost: connection service
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/mii-helper serve
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

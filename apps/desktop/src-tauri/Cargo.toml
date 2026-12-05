@@ -1,0 +1,26 @@
+[package]
+name = "miiboost"
+version = "0.3.0"
+edition = "2021"
+
+[lib]
+name = "miiboost_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-http = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+machine-uid = "0.5"
+os_info = "3"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

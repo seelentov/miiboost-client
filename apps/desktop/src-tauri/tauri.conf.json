@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mii Boost",
+  "version": "0.3.0",
+  "identifier": "ru.miiboost.desktop",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Mii Boost",
+        "width": 420,
+        "height": 780,
+        "minWidth": 360,
+        "minHeight": 600,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "deb", "rpm", "dmg"],
+    "publisher": "Mii Boost",
+    "shortDescription": "Mii Boost",
+    "category": "Utility",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/mii-helper"],
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "windows/hooks.nsh",
+        "languages": ["Russian"]
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["iproute2"],
+        "files": { "/usr/lib/systemd/system/miiboost-helper.service": "linux/miiboost-helper.service" },
+        "postInstallScript": "linux/postinst.sh",
+        "preRemoveScript": "linux/prerm.sh"
+      },
+      "rpm": {
+        "depends": ["iproute"],
+        "files": { "/usr/lib/systemd/system/miiboost-helper.service": "linux/miiboost-helper.service" },
+        "postInstallScript": "linux/postinst.sh",
+        "preRemoveScript": "linux/prerm.sh"
+      }
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}

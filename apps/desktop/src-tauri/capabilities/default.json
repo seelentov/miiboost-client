@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The app window: API calls to our domains, opening links in the browser",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    { "identifier": "http:default", "allow": [{ "url": "https://miiboost.ru/*" }] },
+    { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }] }
+  ]
+}
