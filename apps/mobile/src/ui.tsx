@@ -1,8 +1,11 @@
 // Design system: the miiboost.ru landing is the reference (public/css/redesign.css) — its colour tokens,
 // light/dark by system theme, Unbounded / Golos Text / IBM Plex Mono, and the cut-corner shapes.
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Animated,
+  Easing,
   Image,
   KeyboardAvoidingView,
   Pressable,
@@ -118,11 +121,14 @@ export function useTheme() {
  * A box with the site's cut corners (top-left and bottom-right), drawn with SVG because
  * React Native has no clip-path. Don't give it a backgroundColor: pass fill/stroke instead.
  */
+const AnimatedPolygon = Animated.createAnimatedComponent(Polygon);
+
 export function Cut({
   cut = 10,
   fill,
   stroke,
   strokeWidth = 1.5,
+  comet,
   style,
   children,
 }: {
@@ -130,24 +136,61 @@ export function Cut({
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
+  /** colour of a light that runs around the border (a loader); the stroke stays as a dim track */
+  comet?: string;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 }) {
   const [{ w, h }, setSize] = useState({ w: 0, h: 0 });
   // inset by the full stroke width: the SVG canvas rounds to whole pixels and clips a half-pixel line
-  const i = stroke ? strokeWidth : 0;
+  const i = stroke || comet ? strokeWidth : 0;
   const c = Math.min(cut, w / 2, h / 2);
   const points = `${c},${i} ${w - i},${i} ${w - i},${h - c} ${w - c},${h - i} ${i},${h - i} ${i},${c}`;
+  const run = useComet(!!comet);
+  // perimeter: four straight sides minus the two cut corners, plus the two diagonals
+  const p = 2 * (w - 2 * i) + 2 * (h - 2 * i) - 4 * (c - i) + 2 * Math.SQRT2 * (c - i);
+  const tail = p * 0.3;
+  const head = p * 0.1;
+  const offset = run.interpolate({ inputRange: [0, 1], outputRange: [0, -p] });
   return (
     <View style={style} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {w > 0 && (
         <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
           <Polygon points={points} fill={fill ?? 'none'} stroke={stroke} strokeWidth={stroke ? strokeWidth : 0} />
+          {comet && (
+            <>
+              <AnimatedPolygon points={points} fill="none" stroke={comet} strokeOpacity={0.35} strokeWidth={strokeWidth} strokeDasharray={[tail, p - tail]} strokeDashoffset={offset} />
+              {/* the bright head sits at the leading end of the tail */}
+              <AnimatedPolygon points={points} fill="none" stroke={comet} strokeWidth={strokeWidth} strokeLinecap="round" strokeDasharray={[0, tail - head, head, p - tail]} strokeDashoffset={offset} />
+            </>
+          )}
         </Svg>
       )}
       {children}
     </View>
   );
+}
+
+// 0→1 every 1.4 s while on; stays at 0 when the system asks to reduce motion (the comet then just sits still)
+function useComet(on: boolean) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!on) return;
+    let loop: Animated.CompositeAnimation | undefined;
+    let live = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (!live || reduce) return;
+      v.setValue(0);
+      // SVG props cannot use the native driver
+      loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1400, easing: Easing.linear, useNativeDriver: false }));
+      loop.start();
+    });
+    return () => {
+      live = false;
+      loop?.stop();
+    };
+  }, [on, v]);
+  return v;
 }
 
 // Icon paths after Feather icons (MIT, feathericons.com), 24x24, stroked.

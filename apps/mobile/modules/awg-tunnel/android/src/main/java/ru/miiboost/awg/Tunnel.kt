@@ -49,7 +49,7 @@ object Tunnel : AwgTunnelIface {
   }
 
   fun up(context: Context, configText: String) {
-    val config = Config.parse(BufferedReader(StringReader(configText)))
+    val config = Config.parse(BufferedReader(StringReader(withOwnAppExcluded(configText, context.packageName))))
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CONFIG, configText).apply()
     state = backend(context).setState(this, AwgTunnelIface.State.UP, config)
     syncNotification(context.applicationContext)
@@ -73,4 +73,12 @@ object Tunnel : AwgTunnelIface {
       Log.e(TAG, "always-on start failed", e)
     }
   }
+
+  /**
+   * The app's own requests (login, subscription, support) bypass the tunnel, so the app can still
+   * reach miiboost.ru and explain the problem when the tunnel is up but gets no handshake.
+   */
+  internal fun withOwnAppExcluded(conf: String, pkg: String): String =
+    if (conf.lines().any { it.trim().startsWith("ExcludedApplications", ignoreCase = true) || it.trim().startsWith("IncludedApplications", ignoreCase = true) }) conf
+    else conf.replaceFirst(Regex("(?im)^\\[Interface\\]\\s*$"), "[Interface]\nExcludedApplications = $pkg")
 }

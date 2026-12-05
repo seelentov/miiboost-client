@@ -13,11 +13,32 @@ export const PAY_URL = 'https://miiboost.ru/payments';
 
 export const api = new Api({ baseUrls: BASE_URLS });
 
-const K = { token: 'token', userId: 'user_id', slot: 'slot', config: 'config' } as const;
+const K = { token: 'token', userId: 'user_id', slot: 'slot' } as const;
+// The last config and whose it is ("<user_id>:<slot>"). Kept across "Выйти": logging back in within a few
+// minutes, the server still sees the old tunnel online and won't hand the config out again.
+const CONFIG = 'config';
+const CONFIG_OWNER = 'config_owner';
+
+async function saveConfig(a: Account, config: string) {
+  await SecureStore.setItemAsync(CONFIG, config);
+  await SecureStore.setItemAsync(CONFIG_OWNER, `${a.userId}:${a.slot}`);
+}
+
+async function cachedConfig(a: Account): Promise<string | null> {
+  return (await SecureStore.getItemAsync(CONFIG_OWNER)) === `${a.userId}:${a.slot}` ? SecureStore.getItemAsync(CONFIG) : null;
+}
 
 export type Account = { token: string; userId: string; slot: number };
 
-function deviceId(): string {
+/** "Android app 0.2.1 · Pixel 7 · Android 14" for support tickets. */
+export function deviceLabel(): string {
+  const k = Platform.constants as any;
+  const os = Platform.OS === 'android' ? `Android ${k.Release ?? Platform.Version}` : `iOS ${Platform.Version}`;
+  const model = [k.Manufacturer, k.Model].filter(Boolean).join(' ');
+  return [`${Platform.OS === 'android' ? 'Android' : 'iOS'} app ${Application.nativeApplicationVersion ?? ''}`.trim(), model, os].filter(Boolean).join(' · ');
+}
+
+export function deviceId(): string {
   // ANDROID_ID: stable across reinstalls for the same signing key, so the login comes back
   return Platform.OS === 'android' ? Application.getAndroidId() : (Application.applicationId ?? 'unknown');
 }
@@ -26,10 +47,10 @@ async function save(r: LoginResult, config?: string): Promise<Account> {
   await SecureStore.setItemAsync(K.token, r.token);
   await SecureStore.setItemAsync(K.userId, r.user_id);
   await SecureStore.setItemAsync(K.slot, String(r.slot));
-  if (config) await SecureStore.setItemAsync(K.config, config);
-  else await SecureStore.deleteItemAsync(K.config);
   api.token = r.token;
-  return { token: r.token, userId: r.user_id, slot: r.slot };
+  const account = { token: r.token, userId: r.user_id, slot: r.slot };
+  if (config) await saveConfig(account, config);
+  return account;
 }
 
 /** The saved account, or the one this device was logged into before a reinstall, or null. */
@@ -90,10 +111,10 @@ export async function connect(account: Account): Promise<void> {
   let config: string;
   try {
     const srv = await api.bestServer();
-    config = await api.config(srv.id, account.slot);
-    await SecureStore.setItemAsync(K.config, config);
+    config = await api.config(srv.id, account.slot, deviceId());
+    await saveConfig(account, config);
   } catch (e) {
-    const cached = await SecureStore.getItemAsync(K.config);
+    const cached = await cachedConfig(account);
     // offline or our own config is "online" (e.g. reconnecting): the saved config is still ours
     if (!cached || !(e instanceof ApiError) || (e.status !== 0 && e.status !== 409)) throw e;
     config = cached;

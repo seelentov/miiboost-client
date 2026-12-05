@@ -141,9 +141,10 @@ export class Api {
     return this.json<BestServer>('/api/chat/best-server');
   }
 
-  /** The device's config on a server. 409 = this config is online on another device right now. */
-  async config(serverId: number, slot: number): Promise<string> {
-    const res = await this.request(`/api/chat/dl/${serverId}?slot=${slot}`);
+  /** The device's config on a server. 409 = this config is online on another device right now
+   * (the server lets the device that holds the slot through: the online peer is its own old tunnel). */
+  async config(serverId: number, slot: number, deviceId: string): Promise<string> {
+    const res = await this.request(`/api/app/config/${serverId}?slot=${slot}&device_id=${encodeURIComponent(deviceId)}`);
     const text = await res.text();
     if (!res.ok) {
       let msg = 'Не удалось получить настройки подключения';

@@ -1,5 +1,6 @@
 import { ApiError, Me, versionLess } from '@miiboost/core';
 import * as Application from 'expo-application';
+import * as SecureStore from 'expo-secure-store';
 import { useEventListener } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -39,11 +40,19 @@ export function Connect({
   const [error, setError] = useState('');
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<{ url: string; required: boolean } | null>(null);
+  // the ID and key are the only way support can find the account: ask to save them until the user says it is done
+  const [saveNote, setSaveNote] = useState(false);
+  useEffect(() => {
+    SecureStore.getItemAsync('save_note_ok').then((v) => setSaveNote(v !== '1'));
+  }, []);
   const startedAt = useRef(0);
+  // true from the tap until connect() returns: the tunnel isn't up yet while we ask for permissions
+  // and fetch the config, and the 2 s poll must not show "Отключено" in between
+  const pending = useRef(false);
 
   const refreshStatus = useCallback(async () => {
     const st = await Tunnel.status();
-    if (!st.connected) return setPhase('off');
+    if (!st.connected) return setPhase(pending.current ? 'connecting' : 'off');
     const fresh = st.lastHandshakeMs > 0 && Date.now() - st.lastHandshakeMs < HANDSHAKE_FRESH_MS;
     if (fresh) return setPhase('on');
     setPhase(startedAt.current && Date.now() - startedAt.current > STUCK_AFTER_MS ? 'stuck' : 'connecting');
@@ -81,6 +90,7 @@ export function Connect({
     try {
       if (phase === 'off') {
         startedAt.current = Date.now();
+        pending.current = true;
         setPhase('connecting');
         await connect(account);
       } else {
@@ -91,6 +101,7 @@ export function Connect({
       setError(e?.message || 'Не удалось подключиться. Попробуйте ещё раз');
       if (e instanceof ApiError && e.status === 403) refreshMe();
     } finally {
+      pending.current = false;
       setBusy(false);
       refreshStatus();
     }
@@ -140,8 +151,9 @@ export function Connect({
           <Cut
             cut={44}
             fill={filled ? look.color : phase === 'connecting' || phase === 'stuck' ? C.warnTint : undefined}
-            stroke={filled ? undefined : look.color}
-            strokeWidth={3}
+            stroke={filled ? undefined : phase === 'connecting' ? C.warnTint : look.color}
+            strokeWidth={phase === 'connecting' ? 5 : 3}
+            comet={phase === 'connecting' ? look.color : undefined}
             style={st.power}
           >
             <Icon name="power" size={56} color={filled ? '#FFFFFF' : look.color} />
@@ -165,6 +177,26 @@ export function Connect({
           <Btn title="Продлить подписку" kind={expired ? 'primary' : 'ghost'} onPress={() => Linking.openURL(`${PAY_URL}/?token=${account.token}`)} />
         )}
       </Card>
+
+      {saveNote && (
+        <Card tint>
+          <Text style={s.p}>
+            Сохраните ID и ключ для входа из настроек, например в заметках. Мы не спрашиваем телефон и почту, поэтому по ним найдём ваш аккаунт, если понадобится помощь или вы смените телефон.
+          </Text>
+          <View style={s.row}>
+            <Btn title="Открыть" kind="ghost" style={{ flex: 1 }} onPress={onSettings} />
+            <Btn
+              title="Сохранил"
+              kind="ghost"
+              style={{ flex: 1 }}
+              onPress={() => {
+                setSaveNote(false);
+                SecureStore.setItemAsync('save_note_ok', '1');
+              }}
+            />
+          </View>
+        </Card>
+      )}
 
       <Btn title="Как это работает?" kind="link" onPress={() => onHelp('start')} />
     </Screen>

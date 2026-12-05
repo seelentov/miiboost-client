@@ -1,9 +1,9 @@
 import { SupportTicket } from '@miiboost/core';
 import { File } from 'expo-file-system';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, Text, View } from 'react-native';
 
-import { api } from '../session';
+import { api, deviceId, deviceLabel } from '../session';
 import { Cut, ErrorText, Eyebrow, Hint, Icon, IconBtn, Input, Screen, TopBar, useTheme } from '../ui';
 
 type Pick = { uri: string; name: string; type: string };
@@ -47,7 +47,9 @@ export function Support({ onBack }: { onBack: () => void }) {
     try {
       const form = new FormData();
       form.append('text', text);
-      form.append('platform', Platform.OS === 'android' ? 'Android app' : 'iOS app');
+      // the same device id the login uses: support sees which accounts this phone was in, even before login
+      form.append('device_id', deviceId());
+      form.append('platform', deviceLabel());
       if (!ticket) form.append('email', email.trim());
       if (file) form.append('file', file as any);
       setTicket(await api.supportSend(form, ticket?.token));
