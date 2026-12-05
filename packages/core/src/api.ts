@@ -144,7 +144,7 @@ export class Api {
   /** The device's config on a server. 409 = this config is online on another device right now
    * (the server lets the device that holds the slot through: the online peer is its own old tunnel). */
   async config(serverId: number, slot: number, deviceId: string): Promise<string> {
-    const res = await this.request(`/api/app/config/${serverId}?slot=${slot}&device_id=${encodeURIComponent(deviceId)}`);
+    const res = await this.request(`/api/app/tunnel/${serverId}?slot=${slot}&device_id=${encodeURIComponent(deviceId)}`);
     const text = await res.text();
     if (!res.ok) {
       let msg = 'Не удалось получить настройки подключения';
