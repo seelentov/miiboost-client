@@ -6,7 +6,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import Tunnel from '../../modules/awg-tunnel';
 import { appVersion, canPay, openUrl, platformName, store } from '../platform';
-import { Account, PAY_URL, api, connect } from '../session';
+import { Account, BASE_URLS, PAY_URL, api, connect } from '../session';
 import { Btn, Card, Cut, ErrorText, Eyebrow, F, Hint, Icon, IconBtn, Screen, TopBar, useTheme } from '../ui';
 
 type Phase = 'off' | 'connecting' | 'on' | 'stuck';
@@ -128,11 +128,15 @@ export function Connect({
   useEffect(() => {
     if (phase !== 'on') return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    // ping: a tiny request to the site goes through the tunnel; the best of the last 3 hides one-off stalls
+    // ping: time a HEAD to the site on a connection the first HEAD left open, so connect + TLS are not
+    // counted (they are 3 round trips); the best of the last 3 hides one-off stalls
     const measure = async () => {
-      const t0 = Date.now();
+      const head = () => fetch(BASE_URLS[0] + '/robots.txt', { method: 'HEAD', mode: 'no-cors', cache: 'no-store' });
+      let t0 = 0;
       try {
-        await api.version(platformName);
+        await head();
+        t0 = Date.now();
+        await head();
       } catch {
         return;
       }
