@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { deflate } from 'pako';
+import { ConfigError, configPrivateKey, decodeVpnLink, normalizeConfig, vipKeyHash } from './config.ts';
+
+const key = 'kD0X3YHpvTq7cJ2s7r1o0Y5n0lQx1o9k2bT7tU3VXGc=';
+const conf = `[Interface]\nPrivateKey = ${key}\nAddress = 10.8.0.9/32\nJc = 5\n\n[Peer]\nPublicKey = abc\nEndpoint = example.com:443\nAllowedIPs = 0.0.0.0/0\n`;
+
+function makeLink(c: string): string {
+  const json = JSON.stringify({
+    containers: [{ container: 'amnezia-awg', awg: { last_config: JSON.stringify({ config: c, client_priv_key: key }) } }],
+  });
+  const z = deflate(new TextEncoder().encode(json));
+  const buf = new Uint8Array(4 + z.length);
+  new DataView(buf.buffer).setUint32(0, json.length);
+  buf.set(z, 4);
+  return 'vpn://' + Buffer.from(buf).toString('base64url');
+}
+
+test('conf private key', () => {
+  assert.equal(configPrivateKey(conf), key);
+  assert.equal(configPrivateKey(conf.replace(/\n/g, '\r\n')), key);
+  for (const bad of ['', 'hello', conf.replace('[Peer]', ''), conf.replace(/Endpoint.*\n/, ''), conf.replace(key, 'short=')]) {
+    assert.throws(() => configPrivateKey(bad), ConfigError);
+  }
+});
+
+test('vpn:// link', () => {
+  const link = makeLink(conf);
+  assert.equal(decodeVpnLink(link), conf);
+  assert.equal(normalizeConfig('  ' + link + '\n'), conf);
+  assert.equal(normalizeConfig(conf), conf.trim());
+  assert.throws(() => decodeVpnLink('vpn://notbase64!!'), ConfigError);
+  assert.throws(() => decodeVpnLink(link.slice(0, 40)), ConfigError);
+  assert.throws(() => decodeVpnLink(makeLink('garbage')), ConfigError);
+});
+
+test('vip key hash matches the server (sha256 hex of the key string)', async () => {
+  const h = await vipKeyHash(conf, async (s) => createHash('sha256').update(s).digest('hex'));
+  assert.equal(h, createHash('sha256').update(key).digest('hex'));
+});

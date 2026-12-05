@@ -1,0 +1,96 @@
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, BackHandler, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { Connect } from './src/screens/Connect';
+import { Help } from './src/screens/Help';
+import { Settings } from './src/screens/Settings';
+import { Support } from './src/screens/Support';
+import { Welcome } from './src/screens/Welcome';
+import { Account, loadAccount } from './src/session';
+import { Btn, C, ErrorText, Screen } from './src/ui';
+
+// Two main screens (Connect, Settings) plus Help and Support on top; no router needed for that.
+type View_ = { name: 'connect' } | { name: 'settings' } | { name: 'help'; topic: string; back: View_ } | { name: 'support' };
+
+export default function App() {
+  const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  const [noTrial, setNoTrial] = useState(false);
+  const [view, setView] = useState<View_>({ name: 'connect' });
+  const [bootError, setBootError] = useState('');
+
+  const boot = useCallback(async () => {
+    setBootError('');
+    try {
+      setAccount(await loadAccount());
+    } catch (e: any) {
+      setBootError(e?.message || 'Нет связи с сервером');
+    }
+  }, []);
+
+  useEffect(() => {
+    boot();
+  }, [boot]);
+
+  const back = useCallback((): boolean => {
+    if (view.name === 'help') return setView(view.back), true;
+    if (view.name !== 'connect') return setView({ name: 'connect' }), true;
+    return false;
+  }, [view]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', back);
+    return () => sub.remove();
+  }, [back]);
+
+  const help = (topic: string) => setView({ name: 'help', topic, back: view });
+  const loggedOut = () => {
+    setAccount(null);
+    setView({ name: 'connect' });
+  };
+
+  let body;
+  if (bootError) {
+    body = (
+      <Screen>
+        <View style={{ marginTop: 80, gap: 14 }}>
+          <ErrorText text={bootError} />
+          <Btn title="Повторить" onPress={boot} />
+        </View>
+      </Screen>
+    );
+  } else if (account === undefined) {
+    body = (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}>
+        <ActivityIndicator color={C.brand} size="large" />
+      </View>
+    );
+  } else if (view.name === 'help') {
+    body = <Help topic={view.topic} onBack={back} />;
+  } else if (view.name === 'support') {
+    body = <Support onBack={back} />;
+  } else if (!account) {
+    body = (
+      <Welcome
+        onHelp={help}
+        onSupport={() => setView({ name: 'support' })}
+        onLogin={(a, nt) => {
+          setNoTrial(nt);
+          setAccount(a);
+        }}
+      />
+    );
+  } else if (view.name === 'settings') {
+    body = <Settings account={account} onBack={back} onHelp={help} onSupport={() => setView({ name: 'support' })} onLoggedOut={loggedOut} />;
+  } else {
+    body = <Connect account={account} noTrial={noTrial} onSettings={() => setView({ name: 'settings' })} onHelp={help} onLoggedOut={loggedOut} />;
+  }
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      {body}
+    </SafeAreaProvider>
+  );
+}

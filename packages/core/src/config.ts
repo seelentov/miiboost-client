@@ -1,0 +1,68 @@
+// Parsing of what a VIP client brings: an AmneziaWG/WireGuard .conf or a vpn:// link.
+import { inflate } from 'pako';
+
+export class ConfigError extends Error {}
+
+/** Returns the PrivateKey of a .conf, or throws ConfigError when the text is not a usable config. */
+export function configPrivateKey(conf: string): string {
+  let key = '';
+  let hasPeer = false;
+  let hasEndpoint = false;
+  for (const raw of conf.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^\[peer\]$/i.test(line)) hasPeer = true;
+    const eq = line.indexOf('=');
+    if (eq < 0) continue;
+    const k = line.slice(0, eq).trim();
+    const v = line.slice(eq + 1).trim();
+    if (k === 'PrivateKey') key = v;
+    if (k === 'Endpoint' && v) hasEndpoint = true;
+  }
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(key) || !hasPeer || !hasEndpoint) {
+    throw new ConfigError('Это не файл подключения. Нужен файл .conf, который вы получили от нас');
+  }
+  return key;
+}
+
+function base64UrlToBytes(s: string): Uint8Array {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=');
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/**
+ * Decodes an Amnezia "vpn://" link to the .conf text inside it.
+ * Format: "vpn://" + base64url(4-byte big-endian length + zlib(JSON)); the config is
+ * JSON.parse(containers[0].awg.last_config).config.
+ */
+export function decodeVpnLink(link: string): string {
+  const fail = () => new ConfigError('Ссылка не распознана. Скопируйте её целиком, начиная с vpn://');
+  const body = link.trim().replace(/^vpn:\/\//i, '');
+  if (!body || body === link.trim()) throw fail();
+  try {
+    const raw = base64UrlToBytes(body);
+    const json = JSON.parse(new TextDecoder().decode(inflate(raw.subarray(4))));
+    const container = (json.containers ?? []).find((c: any) => c?.awg?.last_config) ?? json.containers?.[0];
+    const conf: string = JSON.parse(container.awg.last_config).config;
+    configPrivateKey(conf);
+    return conf;
+  } catch (e) {
+    if (e instanceof ConfigError) throw e;
+    throw fail();
+  }
+}
+
+/** Accepts either a .conf text or a vpn:// link and returns the .conf text. */
+export function normalizeConfig(input: string): string {
+  const t = input.trim();
+  if (/^vpn:\/\//i.test(t)) return decodeVpnLink(t);
+  configPrivateKey(t);
+  return t;
+}
+
+/** hex sha256 of the PrivateKey string: what /api/app/login type=vip expects (the key never leaves the device). */
+export async function vipKeyHash(conf: string, sha256Hex: (s: string) => Promise<string>): Promise<string> {
+  return sha256Hex(configPrivateKey(conf));
+}

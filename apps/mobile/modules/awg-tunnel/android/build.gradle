@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'ru.miiboost.awg'
+version = '0.1.0'
+
+android {
+  namespace "ru.miiboost.awg"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // built by scripts/build-awg-android.sh from amneziawg-android (Apache-2.0); .so files are in src/main/jniLibs
+  implementation files('libs/amneziawg-tunnel.jar')
+  implementation 'androidx.annotation:annotation:1.7.1'
+  implementation 'androidx.collection:collection:1.4.0'
+}

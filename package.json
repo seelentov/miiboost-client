@@ -1,0 +1,5 @@
+{
+  "name": "miiboost-client",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"]
+}

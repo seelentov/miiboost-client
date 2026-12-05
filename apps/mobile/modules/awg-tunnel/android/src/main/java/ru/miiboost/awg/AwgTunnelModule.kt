@@ -1,0 +1,86 @@
+package ru.miiboost.awg
+
+import android.app.Activity
+import android.content.Intent
+import android.net.VpnService
+import android.provider.Settings
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.amnezia.awg.backend.Tunnel.State
+
+private const val VPN_PERMISSION_REQUEST = 4242
+
+class AwgTunnelModule : Module() {
+  private var permissionPromise: Promise? = null
+
+  private val context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("AwgTunnel")
+
+    Events("onStateChange")
+
+    OnCreate {
+      Tunnel.listener = { up -> sendEvent("onStateChange", mapOf("connected" to up)) }
+    }
+
+    OnDestroy {
+      Tunnel.listener = null
+    }
+
+    // Asks Android for the VPN permission (the system "Connection request" dialog) if not granted yet.
+    AsyncFunction("prepare") { promise: Promise ->
+      val intent = VpnService.prepare(context)
+      if (intent == null) {
+        promise.resolve(true)
+        return@AsyncFunction
+      }
+      permissionPromise?.resolve(false)
+      permissionPromise = promise
+      appContext.throwingActivity.startActivityForResult(intent, VPN_PERMISSION_REQUEST)
+    }
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode == VPN_PERMISSION_REQUEST) {
+        permissionPromise?.resolve(payload.resultCode == Activity.RESULT_OK)
+        permissionPromise = null
+      }
+    }
+
+    AsyncFunction("connect") { config: String ->
+      Tunnel.up(context, config)
+    }
+
+    AsyncFunction("disconnect") {
+      Tunnel.down(context)
+    }
+
+    AsyncFunction("forget") {
+      Tunnel.down(context)
+      Tunnel.forget(context)
+    }
+
+    AsyncFunction("status") {
+      val backend = Tunnel.backend(context)
+      val up = backend.getState(Tunnel) == State.UP
+      var rx = 0L
+      var tx = 0L
+      var handshake = 0L
+      if (up) {
+        val stats = backend.getStatistics(Tunnel)
+        rx = stats.totalRx()
+        tx = stats.totalTx()
+        handshake = stats.peers().maxOfOrNull { stats.peer(it)?.latestHandshakeEpochMillis() ?: 0L } ?: 0L
+      }
+      mapOf("connected" to up, "rxBytes" to rx, "txBytes" to tx, "lastHandshakeMs" to handshake)
+    }
+
+    // Opens the system VPN settings, where "Always-on VPN" and "Block connections without VPN" live.
+    Function("openVpnSettings") {
+      appContext.throwingActivity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+    }
+  }
+}
