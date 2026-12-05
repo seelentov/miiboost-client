@@ -14,7 +14,7 @@ test('falls back to the next domain and remembers it', async () => {
   api.token = 'T';
   assert.equal((await api.me()).user_id, 'u1');
   await api.me();
-  assert.deepEqual(seen, ['https://a/api/chat/me', 'https://b/api/chat/me', 'https://b/api/chat/me']);
+  assert.deepEqual(seen, ['https://a/api/chat/me', 'https://a/api/chat/me', 'https://b/api/chat/me', 'https://b/api/chat/me']);
 });
 
 test('server errors carry the Russian message', async () => {
@@ -29,4 +29,18 @@ test('versionLess', () => {
   assert.ok(versionLess('1.2.9', '1.2.10'));
   assert.ok(!versionLess('1.3.0', '1.2.10'));
   assert.ok(!versionLess('1.0', '1.0.0'));
+});
+
+test('a dropped request is repeated once, a support message is not', async () => {
+  let n = 0;
+  const flaky = (async () => {
+    if (n++ === 0) throw new TypeError('Network request failed');
+    return new Response(JSON.stringify({ id: 1 }), { status: 200 });
+  }) as unknown as typeof fetch;
+  await new Api({ baseUrls: ['https://a'], fetch: flaky }).me();
+  assert.equal(n, 2);
+  n = 0;
+  const api = new Api({ baseUrls: ['https://a'], fetch: flaky });
+  await assert.rejects(api.supportSend(new FormData()), (e: ApiError) => e.status === 0 && e.message.includes('Network request failed'));
+  assert.equal(n, 1);
 });

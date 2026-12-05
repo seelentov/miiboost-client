@@ -5,7 +5,7 @@ import { Alert, Platform, Text } from 'react-native';
 
 import Tunnel from '../../modules/awg-tunnel';
 import { Account, logout } from '../session';
-import { Btn, Card, Header, Hint, Screen, s } from '../ui';
+import { Btn, Card, Eyebrow, Hint, Option, Screen, TopBar, useTheme } from '../ui';
 
 export function Settings({
   account,
@@ -20,6 +20,7 @@ export function Settings({
   onSupport: () => void;
   onLoggedOut: () => void;
 }) {
+  const { C, s } = useTheme();
   const [showKey, setShowKey] = useState(false);
   const [copied, setCopied] = useState('');
 
@@ -43,51 +44,47 @@ export function Settings({
     ]);
 
   return (
-    <Screen>
-      <Header title="Настройки" onBack={onBack} />
-
+    <Screen top={<TopBar onBack={onBack} title="Настройки" />}>
       <Card>
-        <Text style={s.h2}>Ваш ID</Text>
-        <Text style={s.p} selectable>
+        <Eyebrow>Ваш ID</Eyebrow>
+        <Text style={[s.mono, { color: C.ink, fontSize: 15 }]} selectable>
           {account.userId}
         </Text>
-        <Btn title={copied === 'id' ? 'Скопировано' : 'Скопировать ID'} kind="secondary" onPress={() => copy('id', account.userId)} />
         <Hint>Назовите его поддержке, если что-то не работает.</Hint>
+        <Btn title={copied === 'id' ? 'Скопировано' : 'Скопировать ID'} kind="ghost" onPress={() => copy('id', account.userId)} />
       </Card>
 
       <Card>
-        <Text style={s.h2}>Ключ для входа</Text>
+        <Eyebrow>Ключ для входа</Eyebrow>
         <Hint>С ним можно войти в этот аккаунт на другом телефоне или на сайте miiboost.ru. Никому его не передавайте.</Hint>
         {showKey ? (
           <>
-            <Text style={[s.soft, { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }]} selectable>
+            <Text style={s.mono} selectable>
               {account.token}
             </Text>
             <Btn title={copied === 'key' ? 'Скопировано' : 'Скопировать ключ'} onPress={() => copy('key', account.token)} />
           </>
         ) : (
-          <Btn title="Показать ключ" kind="secondary" onPress={() => setShowKey(true)} />
+          <Btn title="Показать ключ" kind="ghost" onPress={() => setShowKey(true)} />
         )}
       </Card>
 
       {Platform.OS === 'android' && (
         <Card>
-          <Text style={s.h2}>Чтобы VPN не отключался</Text>
+          <Eyebrow>Чтобы VPN не отключался</Eyebrow>
           <Hint>
-            В настройках Android нажмите на шестерёнку рядом с Miiboost и включите «Постоянная VPN». Если включить ещё «Блокировать
+            В настройках Android нажмите на шестерёнку рядом с Mii Boost и включите «Постоянная VPN». Если включить ещё «Блокировать
             подключения без VPN», интернет не пойдёт мимо защищённого канала.
           </Hint>
-          <Btn title="Открыть настройки VPN" kind="secondary" onPress={() => Tunnel.openVpnSettings()} />
+          <Btn title="Открыть настройки VPN" kind="ghost" onPress={() => Tunnel.openVpnSettings()} />
         </Card>
       )}
 
-      <Card>
-        <Btn title="Инструкция" kind="secondary" onPress={() => onHelp('start')} />
-        <Btn title="Написать в поддержку" kind="secondary" onPress={onSupport} />
-      </Card>
+      <Option icon="help" title="Инструкция" sub="Как подключиться и что делать, если не работает" onPress={() => onHelp('start')} />
+      <Option icon="chat" title="Поддержка" sub="Ответим здесь и на вашу почту" onPress={onSupport} />
 
       <Btn title="Выйти из аккаунта" kind="danger" onPress={askLogout} />
-      <Hint>Версия {Application.nativeApplicationVersion}</Hint>
+      <Text style={[s.mono, { textAlign: 'center' }]}>Mii Boost {Application.nativeApplicationVersion}</Text>
     </Screen>
   );
 }

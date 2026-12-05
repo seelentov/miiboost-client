@@ -1,0 +1,6 @@
+<!-- Status bar icon (shield, after Feather icons, MIT). Must be single-colour white. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF"
+    android:pathData="M12,22C12,22 20,18 20,12L20,5L12,2L4,5L4,12C4,18 12,22 12,22Z" />
+</vector>

@@ -1,12 +1,13 @@
-import { File } from 'expo-file-system';
 import * as Clipboard from 'expo-clipboard';
+import { File } from 'expo-file-system';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Account, login } from '../session';
-import { Btn, Card, ErrorText, Header, Hint, Input, Screen, s } from '../ui';
+import { Btn, ErrorText, Eyebrow, Hint, Input, Option, Screen, TopBar, useTheme } from '../ui';
 
-type Mode = 'start' | 'file' | 'key';
+// start: two buttons; access: the three ways to log in; link / key: paste and log in
+type Mode = 'start' | 'access' | 'link' | 'key';
 
 export function Welcome({
   onLogin,
@@ -17,6 +18,7 @@ export function Welcome({
   onHelp: (topic: string) => void;
   onSupport: () => void;
 }) {
+  const { C, s } = useTheme();
   const [mode, setMode] = useState<Mode>('start');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,67 +54,81 @@ export function Welcome({
     setError('');
   };
 
-  if (mode === 'file') {
-    return (
-      <Screen>
-        <Header title="Вход по файлу или ссылке" onBack={() => go('start')} />
-        <Card>
-          <Text style={s.h2}>Файл .conf</Text>
-          <Hint>Выберите файл, который мы вам прислали. Обычно он лежит в «Загрузках» или в Telegram.</Hint>
-          <Btn title="Выбрать файл" onPress={pickFile} busy={busy} />
-        </Card>
-        <Card>
-          <Text style={s.h2}>Ссылка vpn://</Text>
-          <Hint>Скопируйте ссылку целиком и вставьте сюда.</Hint>
-          <Input value={text} onChangeText={setText} placeholder="vpn://…" autoCapitalize="none" autoCorrect={false} multiline />
-          <View style={s.row}>
-            <Btn title="Вставить" kind="secondary" style={{ flex: 1 }} onPress={async () => setText(await Clipboard.getStringAsync())} />
-            <Btn title="Войти" style={{ flex: 1 }} busy={busy} disabled={!text.trim()} onPress={() => run('vip', text)} />
-          </View>
-        </Card>
-        <ErrorText text={error} />
-        <Btn title="Где найти файл или ссылку?" kind="link" onPress={() => onHelp('vip')} />
-      </Screen>
+  const paste = (
+    title: string,
+    eyebrow: string,
+    hint: string,
+    placeholder: string,
+    type: 'vip' | 'key',
+    helpTopic: string,
+    helpTitle: string,
+  ) => (
+    <Screen top={<TopBar onBack={() => go('access')} title="Вход" />}>
+      <Eyebrow>{eyebrow}</Eyebrow>
+      <Text style={s.h1}>{title}</Text>
+      <Hint>{hint}</Hint>
+      <Input value={text} onChangeText={setText} placeholder={placeholder} autoCapitalize="none" autoCorrect={false} multiline style={{ minHeight: 96, textAlignVertical: 'top' }} />
+      <View style={s.row}>
+        <Btn title="Вставить" kind="ghost" style={{ flex: 1 }} onPress={async () => setText(await Clipboard.getStringAsync())} />
+        <Btn title="Войти" style={{ flex: 1 }} busy={busy} disabled={!text.trim()} onPress={() => run(type, text)} />
+      </View>
+      <ErrorText text={error} />
+      <Btn title={helpTitle} kind="link" onPress={() => onHelp(helpTopic)} />
+    </Screen>
+  );
+
+  if (mode === 'link') {
+    return paste(
+      'Ссылка подключения',
+      'Бессрочный доступ',
+      'Скопируйте ссылку, которую мы прислали, целиком — она начинается с vpn:// — и вставьте сюда.',
+      'vpn://…',
+      'vip',
+      'vip',
+      'Где найти ссылку?',
+    );
+  }
+  if (mode === 'key') {
+    return paste(
+      'Ключ с сайта',
+      'Тот же аккаунт',
+      'Откройте miiboost.ru/chat, нажмите «Показать ключ для входа с другого устройства», затем «Скопировать» и вставьте ключ сюда.',
+      'Ключ',
+      'key',
+      'key',
+      'Как получить ключ?',
     );
   }
 
-  if (mode === 'key') {
+  if (mode === 'access') {
     return (
-      <Screen>
-        <Header title="Вход по ключу" onBack={() => go('start')} />
-        <Card>
-          <Hint>Откройте miiboost.ru/chat, нажмите «Показать ключ для входа с другого устройства», затем «Скопировать» и вставьте ключ сюда.</Hint>
-          <Input value={text} onChangeText={setText} placeholder="Ключ" autoCapitalize="none" autoCorrect={false} multiline />
-          <View style={s.row}>
-            <Btn title="Вставить" kind="secondary" style={{ flex: 1 }} onPress={async () => setText(await Clipboard.getStringAsync())} />
-            <Btn title="Войти" style={{ flex: 1 }} busy={busy} disabled={!text.trim()} onPress={() => run('key', text)} />
-          </View>
-        </Card>
+      <Screen top={<TopBar onBack={() => go('start')} title="Вход" />}>
+        <Text style={s.h1}>Как вы получили доступ?</Text>
+        <Option icon="link" title="Ссылка подключения" sub="Начинается с vpn://" onPress={() => go('link')} />
+        <Option icon="file" title="Файл .conf" sub="Мы присылали его в Telegram или на почту" onPress={pickFile} />
+        <Option icon="key" title="Ключ с сайта" sub="Из личного кабинета на miiboost.ru" onPress={() => go('key')} />
         <ErrorText text={error} />
-        <Btn title="Как получить ключ?" kind="link" onPress={() => onHelp('key')} />
+        <Btn title="Где это найти?" kind="link" onPress={() => onHelp('vip')} />
       </Screen>
     );
   }
 
   return (
-    <Screen>
-      <View style={{ marginTop: 32, marginBottom: 12, gap: 8 }}>
-        <Text style={s.h1}>Miiboost</Text>
-        <Text style={s.soft}>Быстрый и стабильный интернет в одну кнопку.</Text>
+    <Screen top={<TopBar right={<Btn title="Поддержка" kind="link" onPress={onSupport} />} />}>
+      <View style={{ flex: 1, justifyContent: 'center', gap: 18, paddingVertical: 24 }}>
+        <Eyebrow>Без регистрации</Eyebrow>
+        <Text style={[s.h1, { fontSize: 34, lineHeight: 38 }]}>
+          Интернет без тормозов и <Text style={{ color: C.signal }}>границ</Text>
+        </Text>
+        <Text style={s.soft}>Одна кнопка — и всё работает. Сервер выбирается автоматически.</Text>
       </View>
-      <Card>
-        <Text style={s.h2}>Я здесь впервые</Text>
-        <Hint>Первый час бесплатно, без регистрации и карты.</Hint>
-        <Btn title="Начать" onPress={() => run('new')} busy={busy} />
-      </Card>
-      <Card>
-        <Text style={s.h2}>У меня уже есть доступ</Text>
-        <Btn title="Файл .conf или ссылка vpn://" kind="secondary" onPress={() => go('file')} />
-        <Btn title="Ключ с сайта" kind="secondary" onPress={() => go('key')} />
-      </Card>
-      <ErrorText text={error} />
-      <Btn title="Инструкция" kind="link" onPress={() => onHelp('start')} />
-      <Btn title="Написать в поддержку" kind="link" onPress={onSupport} />
+      <View style={{ gap: 12 }}>
+        <Btn title="Я здесь впервые" onPress={() => run('new')} busy={busy} />
+        <Text style={[s.mono, { textAlign: 'center' }]}>1 час — бесплатно, без карты</Text>
+        <Btn title="У меня уже есть доступ" kind="ghost" onPress={() => go('access')} />
+        <ErrorText text={error} />
+        <Btn title="Как это работает?" kind="link" onPress={() => onHelp('start')} />
+      </View>
     </Screen>
   );
 }

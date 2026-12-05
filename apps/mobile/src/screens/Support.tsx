@@ -1,14 +1,15 @@
 import { SupportTicket } from '@miiboost/core';
 import { File } from 'expo-file-system';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, Text, View } from 'react-native';
 
 import { api } from '../session';
-import { Btn, C, Card, ErrorText, Header, Hint, Input, Screen, s } from '../ui';
+import { Cut, ErrorText, Eyebrow, Hint, Icon, IconBtn, Input, Screen, TopBar, useTheme } from '../ui';
 
 type Pick = { uri: string; name: string; type: string };
 
 export function Support({ onBack }: { onBack: () => void }) {
+  const { C, s } = useTheme();
   const [ticket, setTicket] = useState<SupportTicket | null>(null);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState('');
@@ -34,10 +35,10 @@ export function Support({ onBack }: { onBack: () => void }) {
   }, [load]);
 
   const attach = async () => {
-    const res = await File.pickFileAsync({ mimeTypes: ['image/*'] } as any);
+    const res = await File.pickFileAsync({ mimeTypes: ['image/*'] } as any); // the server takes images only
     if (res.canceled) return;
     const f = res.result;
-    setFile({ uri: f.uri, name: f.name || 'screenshot.jpg', type: f.type || 'image/jpeg' });
+    setFile({ uri: f.uri, name: f.name || 'image.jpg', type: f.type || 'image/jpeg' });
   };
 
   const send = async () => {
@@ -62,56 +63,77 @@ export function Support({ onBack }: { onBack: () => void }) {
   const canSend = (text.trim() || file) && (ticket || /\S+@\S+\.\S+/.test(email));
 
   return (
-    <Screen>
-      <Header title="Поддержка" onBack={onBack} />
+    <Screen top={<TopBar onBack={onBack} title="Поддержка" />}>
       {loading ? (
         <Hint>Загружаем переписку…</Hint>
       ) : ticket ? (
         <>
-          <Hint>Обращение №{ticket.id}. Ответ придёт сюда и на {ticket.email}.</Hint>
+          <Eyebrow>{`Обращение №${ticket.id}`}</Eyebrow>
+          <Hint>Ответ придёт сюда и на {ticket.email}.</Hint>
           {ticket.messages.map((m) => (
-            <View
+            <Cut
               key={m.id}
-              style={{
-                alignSelf: m.from_admin ? 'flex-start' : 'flex-end',
-                maxWidth: '85%',
-                backgroundColor: m.from_admin ? C.card : '#DCEBFA',
-                borderRadius: 14,
-                padding: 12,
-                gap: 6,
-              }}
+              cut={10}
+              fill={m.from_admin ? C.paper : C.tint}
+              stroke={m.from_admin ? C.line : undefined}
+              strokeWidth={1}
+              style={{ alignSelf: m.from_admin ? 'flex-start' : 'flex-end', maxWidth: '85%', padding: 12, gap: 6 }}
             >
-              {m.from_admin && <Text style={[s.soft, { fontWeight: '700' }]}>Поддержка</Text>}
+              {m.from_admin && <Text style={[s.mono, { color: C.signal }]}>Поддержка</Text>}
               {!!m.text && (
                 <Text style={s.p} selectable>
                   {m.text}
                 </Text>
               )}
               {m.file_url && (
-                <Pressable onPress={() => Linking.openURL(api.absolute(m.file_url!))}>
-                  <Image source={{ uri: api.absolute(m.file_url) }} style={{ width: 180, height: 180, borderRadius: 8 }} resizeMode="cover" />
+                <Pressable onPress={() => Linking.openURL(api.absolute(m.file_url!))} accessibilityRole="imagebutton" accessibilityLabel="Открыть вложение">
+                  <Image source={{ uri: api.absolute(m.file_url) }} style={{ width: 180, height: 180 }} resizeMode="cover" />
                 </Pressable>
               )}
-              <Text style={[s.soft, { fontSize: 12 }]}>{new Date(m.created_at).toLocaleString('ru-RU')}</Text>
-            </View>
+              <Text style={[s.mono, { fontSize: 11.5 }]}>{new Date(m.created_at).toLocaleString('ru-RU')}</Text>
+            </Cut>
           ))}
         </>
       ) : (
-        <Hint>Опишите, что случилось. Мы ответим здесь и на вашу почту, обычно в течение дня.</Hint>
+        <>
+          <Text style={s.h1}>Чем помочь?</Text>
+          <Hint>Опишите, что случилось. Мы ответим здесь и на вашу почту, обычно в течение дня.</Hint>
+        </>
       )}
 
-      <Card>
+      <View style={{ gap: 10, marginTop: 'auto' }}>
         {!ticket && !loading && (
           <Input value={email} onChangeText={setEmail} placeholder="Ваша почта" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
         )}
-        <Input value={text} onChangeText={setText} placeholder="Сообщение" multiline style={{ minHeight: 90, textAlignVertical: 'top' }} />
-        {file && <Hint>Приложен скриншот: {file.name}</Hint>}
-        <View style={s.row}>
-          <Btn title={file ? 'Убрать фото' : 'Скриншот'} kind="secondary" style={{ flex: 1 }} onPress={() => (file ? setFile(null) : attach())} />
-          <Btn title="Отправить" style={{ flex: 1 }} busy={busy} disabled={!canSend} onPress={send} />
+        {file && (
+          <Cut cut={7} fill={C.tint} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <Icon name="clip" size={16} color={C.signal} />
+            <Text style={[s.soft, { flexShrink: 1, color: C.ink }]} numberOfLines={1}>
+              {file.name}
+            </Text>
+            <IconBtn name="close" label="Убрать вложение" onPress={() => setFile(null)} />
+          </Cut>
+        )}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+          <IconBtn name="clip" label="Прикрепить картинку" onPress={attach} color={file ? C.signal : C.soft} />
+          <Input value={text} onChangeText={setText} placeholder="Сообщение" multiline style={{ flex: 1, minHeight: 48, maxHeight: 160, textAlignVertical: 'top' }} />
+          <Pressable
+            onPress={send}
+            disabled={!canSend || busy}
+            accessibilityRole="button"
+            accessibilityLabel="Отправить"
+            accessibilityState={{ disabled: !canSend || busy, busy }}
+            style={{ opacity: !canSend || busy ? 0.45 : 1 }}
+          >
+            {({ pressed }) => (
+              <Cut cut={8} fill={pressed ? C.signalDeep : C.signal} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                {busy ? <ActivityIndicator color="#FFFFFF" /> : <Icon name="send" size={20} color="#FFFFFF" />}
+              </Cut>
+            )}
+          </Pressable>
         </View>
         <ErrorText text={error} />
-      </Card>
+      </View>
     </Screen>
   );
 }

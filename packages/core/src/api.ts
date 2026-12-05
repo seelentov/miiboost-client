@@ -74,29 +74,35 @@ export class Api {
   constructor(opts: ApiOptions) {
     this.urls = [...opts.baseUrls];
     this.fetch = opts.fetch ?? fetch;
-    this.timeoutMs = opts.timeoutMs ?? 15000;
+    this.timeoutMs = opts.timeoutMs ?? 20000;
   }
 
   private async request(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
+    // a mobile network often drops the first request after a switch; repeat what is safe to repeat
+    // (reads and the device login, which returns the same account twice) but never a support message
+    const tries = !init.method || init.method === 'GET' || path.startsWith('/api/app/') ? 2 : 1;
+    let reason = '';
     for (let i = 0; i < this.urls.length; i++) {
       const base = this.urls[i];
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
-      try {
-        const res = await this.fetch(base + path, { ...init, headers, signal: ctrl.signal });
-        // the backend behind this domain is down: try the next domain
-        if (res.status >= 500 && i < this.urls.length - 1) continue;
-        if (i > 0) this.urls = [base, ...this.urls.filter((u) => u !== base)];
-        return res;
-      } catch {
-        // try the next domain
-      } finally {
-        clearTimeout(timer);
+      for (let t = 0; t < tries; t++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+        try {
+          const res = await this.fetch(base + path, { ...init, headers, signal: ctrl.signal });
+          // the backend behind this domain is down: try the next domain
+          if (res.status >= 500 && i < this.urls.length - 1) break;
+          if (i > 0) this.urls = [base, ...this.urls.filter((u) => u !== base)];
+          return res;
+        } catch (e: any) {
+          reason = ctrl.signal.aborted ? 'сервер не ответил' : String(e?.message || e);
+        } finally {
+          clearTimeout(timer);
+        }
       }
     }
-    throw new ApiError(0, NETWORK_ERROR);
+    throw new ApiError(0, reason ? `${NETWORK_ERROR} (${reason})` : NETWORK_ERROR);
   }
 
   private async json<T>(path: string, init?: RequestInit): Promise<T> {

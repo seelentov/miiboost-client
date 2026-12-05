@@ -21,26 +21,43 @@ object Tunnel : AwgTunnelIface {
   @Volatile var state: AwgTunnelIface.State = AwgTunnelIface.State.DOWN
     private set
   var listener: ((Boolean) -> Unit)? = null
+  @Volatile private var appContext: Context? = null
+  private var upSince = 0L
 
   override fun getName() = "miiboost"
 
   override fun onStateChange(newState: AwgTunnelIface.State) {
     state = newState
+    appContext?.let { syncNotification(it) }
     listener?.invoke(newState == AwgTunnelIface.State.UP)
   }
 
+  private fun syncNotification(context: Context) {
+    if (state == AwgTunnelIface.State.UP) {
+      if (upSince == 0L) upSince = System.currentTimeMillis()
+      StatusNotification.show(context, upSince)
+    } else {
+      upSince = 0L
+      StatusNotification.hide(context)
+    }
+  }
+
   @Synchronized
-  fun backend(context: Context): GoBackend =
-    backend ?: GoBackend(context.applicationContext).also { backend = it }
+  fun backend(context: Context): GoBackend {
+    appContext = context.applicationContext
+    return backend ?: GoBackend(context.applicationContext).also { backend = it }
+  }
 
   fun up(context: Context, configText: String) {
     val config = Config.parse(BufferedReader(StringReader(configText)))
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CONFIG, configText).apply()
     state = backend(context).setState(this, AwgTunnelIface.State.UP, config)
+    syncNotification(context.applicationContext)
   }
 
   fun down(context: Context) {
     state = backend(context).setState(this, AwgTunnelIface.State.DOWN, null)
+    syncNotification(context.applicationContext)
   }
 
   /** Forget the saved config (logout), so Always-on can't reconnect to an old account. */

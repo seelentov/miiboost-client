@@ -3,7 +3,7 @@ import { Api, ApiError, LoginResult, LoginType, normalizeConfig, vipKeyHash } fr
 import * as Application from 'expo-application';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 
 import Tunnel from '../modules/awg-tunnel';
 
@@ -79,6 +79,11 @@ export async function logout(): Promise<void> {
  * (automatic server choice) and falls back to the last one when the server can't be reached.
  */
 export async function connect(account: Account): Promise<void> {
+  // the "Mii Boost подключён" notification with the "Отключить" button needs this on Android 13+;
+  // a refusal only hides the notification
+  if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
+  }
   if (!(await Tunnel.prepare())) {
     throw new Error('Разрешите приложению подключение: без этого защищённый канал не включится');
   }

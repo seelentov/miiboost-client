@@ -6,7 +6,7 @@ import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from '
 
 import Tunnel from '../../modules/awg-tunnel';
 import { Account, PAY_URL, api, connect } from '../session';
-import { Btn, C, Card, ErrorText, Header, Hint, Screen, s } from '../ui';
+import { Btn, Card, Cut, ErrorText, Eyebrow, F, Hint, Icon, IconBtn, Screen, TopBar, useTheme } from '../ui';
 
 type Phase = 'off' | 'connecting' | 'on' | 'stuck';
 
@@ -33,6 +33,7 @@ export function Connect({
   onHelp: (topic: string) => void;
   onLoggedOut: () => void;
 }) {
+  const { C, s } = useTheme();
   const [phase, setPhase] = useState<Phase>('off');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -96,16 +97,17 @@ export function Connect({
   };
 
   const look = {
-    off: { color: C.soft, label: 'Отключено', hint: 'Нажмите, чтобы подключиться' },
-    connecting: { color: C.warn, label: 'Подключаемся…', hint: 'Обычно это занимает пару секунд' },
-    stuck: { color: C.warn, label: 'Нет связи с сервером', hint: 'Проверьте интернет. Если не поможет — отключитесь и подключитесь снова' },
-    on: { color: C.ok, label: 'Подключено', hint: 'Интернет работает через защищённый канал' },
+    off: { color: C.signal, label: 'Отключено', hint: 'Нажмите, чтобы подключиться', eyebrow: undefined },
+    connecting: { color: C.warn, label: 'Подключаемся…', hint: 'Обычно это занимает пару секунд', eyebrow: 'warn' as const },
+    stuck: { color: C.warn, label: 'Нет связи с сервером', hint: 'Проверьте интернет. Если не поможет — отключитесь и подключитесь снова', eyebrow: 'warn' as const },
+    on: { color: C.ok, label: 'Подключено', hint: 'Интернет идёт через защищённый канал', eyebrow: 'ok' as const },
   }[phase];
   const expired = me?.expired && me.expires_at && new Date(me.expires_at).getFullYear() < 2900;
+  const endless = me && new Date(me.expires_at).getFullYear() > 2900;
 
   if (update?.required) {
     return (
-      <Screen>
+      <Screen top={<TopBar />}>
         <Card style={{ marginTop: 40 }}>
           <Text style={s.h2}>Нужно обновить приложение</Text>
           <Hint>Эта версия больше не работает. Скачайте новую — вход сохранится.</Hint>
@@ -115,14 +117,14 @@ export function Connect({
     );
   }
 
+  const filled = phase === 'off' || phase === 'on';
   return (
-    <Screen>
-      <Header title="Miiboost" right={<Btn title="Настройки" kind="link" onPress={onSettings} />} />
-
+    <Screen top={<TopBar right={<IconBtn name="settings" label="Настройки" onPress={onSettings} />} />}>
       {update && (
         <Pressable onPress={() => Linking.openURL(update.url)} accessibilityRole="button">
-          <Card style={{ backgroundColor: '#EAF3FC' }}>
-            <Text style={s.p}>Вышла новая версия приложения. Нажмите, чтобы скачать.</Text>
+          <Card tint>
+            <Text style={s.strong}>Вышла новая версия приложения</Text>
+            <Text style={[s.soft, { color: C.signal }]}>Нажмите, чтобы скачать</Text>
           </Card>
         </Pressable>
       )}
@@ -133,24 +135,34 @@ export function Connect({
           disabled={busy || (phase === 'off' && !!expired)}
           accessibilityRole="button"
           accessibilityLabel={phase === 'off' ? 'Подключить' : 'Отключить'}
-          style={({ pressed }) => [st.power, { borderColor: look.color }, pressed && { transform: [{ scale: 0.97 }] }]}
+          style={({ pressed }) => [pressed && { transform: [{ scale: 0.97 }] }, phase === 'off' && expired && { opacity: 0.5 }]}
         >
-          <View style={[st.powerInner, { backgroundColor: look.color }]}>
-            <Text style={st.powerText}>{phase === 'off' ? 'Подключить' : 'Отключить'}</Text>
-          </View>
+          <Cut
+            cut={44}
+            fill={filled ? look.color : phase === 'connecting' || phase === 'stuck' ? C.warnTint : undefined}
+            stroke={filled ? undefined : look.color}
+            strokeWidth={3}
+            style={st.power}
+          >
+            <Icon name="power" size={56} color={filled ? '#FFFFFF' : look.color} />
+            <Text style={[st.powerText, { color: filled ? '#FFFFFF' : look.color }]}>{phase === 'off' ? 'Подключить' : 'Отключить'}</Text>
+          </Cut>
         </Pressable>
-        <Text style={[st.status, { color: look.color }]}>{look.label}</Text>
-        <Hint>{look.hint}</Hint>
+        <Text style={[s.h2, { color: look.color, fontSize: 20, marginTop: 8 }]} accessibilityLiveRegion="polite">
+          {look.label}
+        </Text>
+        <Text style={[s.soft, { textAlign: 'center' }]}>{look.hint}</Text>
       </View>
 
       <ErrorText text={error} />
 
       <Card>
+        <Eyebrow color={expired ? 'warn' : endless ? 'ok' : undefined}>Подписка</Eyebrow>
         <Text style={s.p}>{me ? subscriptionText(me) : 'Загружаем данные аккаунта…'}</Text>
         {noTrial && expired && <Hint>Бесплатный час уже использован на этом устройстве или в этой сети.</Hint>}
         {/* iOS: App Store rules forbid pointing to outside payment */}
-        {Platform.OS !== 'ios' && me && new Date(me.expires_at).getFullYear() < 2900 && (
-          <Btn title="Продлить подписку" kind={expired ? 'primary' : 'secondary'} onPress={() => Linking.openURL(`${PAY_URL}/?token=${account.token}`)} />
+        {Platform.OS !== 'ios' && me && !endless && (
+          <Btn title="Продлить подписку" kind={expired ? 'primary' : 'ghost'} onPress={() => Linking.openURL(`${PAY_URL}/?token=${account.token}`)} />
         )}
       </Card>
 
@@ -160,9 +172,7 @@ export function Connect({
 }
 
 const st = StyleSheet.create({
-  center: { alignItems: 'center', gap: 10, marginVertical: 24 },
-  power: { width: 200, height: 200, borderRadius: 100, borderWidth: 6, padding: 10 },
-  powerInner: { flex: 1, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
-  powerText: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  status: { fontSize: 20, fontWeight: '700', marginTop: 8 },
+  center: { alignItems: 'center', gap: 8, marginVertical: 20 },
+  power: { width: 210, height: 210, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  powerText: { fontFamily: F.semi, fontSize: 17 },
 });

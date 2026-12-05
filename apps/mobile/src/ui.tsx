@@ -1,56 +1,250 @@
-import { ReactNode } from 'react';
+// Design system: the miiboost.ru landing is the reference (public/css/redesign.css) — its colour tokens,
+// light/dark by system theme, Unbounded / Golos Text / IBM Plex Mono, and the cut-corner shapes.
+import { ReactNode, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
   Pressable,
   ScrollView,
+  StyleProp,
   StyleSheet,
   Text,
   TextInput,
   TextInputProps,
+  useColorScheme,
   View,
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 
-export const C = {
-  bg: '#F4F6FA',
-  card: '#FFFFFF',
-  ink: '#121826',
-  soft: '#5B6577',
-  line: '#E3E7EF',
-  brand: '#2C8CE0',
+const LIGHT = {
+  mist: '#F2F6FC',
+  paper: '#FFFFFF',
+  ink: '#0E1729',
+  soft: '#4C5A72',
+  line: 'rgba(14,23,41,0.11)',
+  signal: '#2C8CE0',
+  signalDeep: '#175FA6',
+  tint: 'rgba(44,140,224,0.10)',
   ok: '#1F9D55',
-  warn: '#D97706',
+  okTint: 'rgba(31,157,85,0.12)',
+  warn: '#C9861A',
+  warnTint: 'rgba(201,134,26,0.12)',
   bad: '#D64545',
 };
+const DARK: typeof LIGHT = {
+  mist: '#0A1220',
+  paper: '#101C30',
+  ink: '#EAF1FC',
+  soft: '#93A3BE',
+  line: 'rgba(234,241,252,0.12)',
+  signal: '#58ABF5',
+  signalDeep: '#9BD0FF',
+  tint: 'rgba(88,171,245,0.14)',
+  ok: '#3FBF6F',
+  okTint: 'rgba(63,191,111,0.14)',
+  warn: '#E0A83C',
+  warnTint: 'rgba(224,168,60,0.14)',
+  bad: '#E0625C',
+};
+export type Palette = typeof LIGHT;
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+// Embedded by the expo-font plugin (app.json); on Android the family is the file name.
+export const F = {
+  display: 'Unbounded_700Bold',
+  body: 'GolosText_400Regular',
+  medium: 'GolosText_500Medium',
+  semi: 'GolosText_600SemiBold',
+  mono: 'IBMPlexMono_500Medium',
+};
+
+function makeStyles(C: Palette) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: C.mist },
+    body: { padding: 20, gap: 14, flexGrow: 1 },
+    topbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      minHeight: 56,
+      borderBottomWidth: 1,
+      borderBottomColor: C.line,
+    },
+    brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    brandText: { fontFamily: F.display, fontSize: 15, color: C.ink },
+    back: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44, paddingRight: 8 },
+    backText: { fontFamily: F.semi, fontSize: 15, color: C.signal },
+    title: { fontFamily: F.display, fontSize: 15, color: C.ink },
+    h1: { fontFamily: F.display, fontSize: 30, lineHeight: 34, color: C.ink, letterSpacing: -0.3 },
+    h2: { fontFamily: F.display, fontSize: 16, lineHeight: 22, color: C.ink },
+    p: { fontFamily: F.body, fontSize: 15.5, lineHeight: 22, color: C.ink },
+    strong: { fontFamily: F.semi, fontSize: 15.5, lineHeight: 22, color: C.ink },
+    soft: { fontFamily: F.body, fontSize: 14.5, lineHeight: 21, color: C.soft },
+    mono: { fontFamily: F.mono, fontSize: 13, lineHeight: 19, color: C.soft },
+    btn: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, flexDirection: 'row', gap: 8 },
+    btnText: { fontFamily: F.semi, fontSize: 15.5, color: '#FFFFFF' },
+    link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    linkText: { fontFamily: F.semi, fontSize: 14.5, color: C.signal },
+    card: { padding: 18, gap: 12 },
+    input: {
+      backgroundColor: C.paper,
+      borderWidth: 1.5,
+      borderColor: C.line,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontFamily: F.body,
+      fontSize: 15.5,
+      color: C.ink,
+    },
+    error: { fontFamily: F.medium, fontSize: 14.5, lineHeight: 21, color: C.bad },
+    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  });
+}
+
+const THEMES = {
+  light: { C: LIGHT, s: makeStyles(LIGHT), dark: false },
+  dark: { C: DARK, s: makeStyles(DARK), dark: true },
+};
+
+/** Colours and styles for the current system theme (light or dark, like the site). */
+export function useTheme() {
+  return THEMES[useColorScheme() === 'dark' ? 'dark' : 'light'];
+}
+
+/**
+ * A box with the site's cut corners (top-left and bottom-right), drawn with SVG because
+ * React Native has no clip-path. Don't give it a backgroundColor: pass fill/stroke instead.
+ */
+export function Cut({
+  cut = 10,
+  fill,
+  stroke,
+  strokeWidth = 1.5,
+  style,
+  children,
+}: {
+  cut?: number;
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  style?: StyleProp<ViewStyle>;
+  children?: ReactNode;
+}) {
+  const [{ w, h }, setSize] = useState({ w: 0, h: 0 });
+  // inset by the full stroke width: the SVG canvas rounds to whole pixels and clips a half-pixel line
+  const i = stroke ? strokeWidth : 0;
+  const c = Math.min(cut, w / 2, h / 2);
+  const points = `${c},${i} ${w - i},${i} ${w - i},${h - c} ${w - c},${h - i} ${i},${h - i} ${i},${c}`;
+  return (
+    <View style={style} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {w > 0 && (
+        <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Polygon points={points} fill={fill ?? 'none'} stroke={stroke} strokeWidth={stroke ? strokeWidth : 0} />
+        </Svg>
+      )}
+      {children}
+    </View>
+  );
+}
+
+// Icon paths after Feather icons (MIT, feathericons.com), 24x24, stroked.
+const ICONS: Record<string, string[]> = {
+  back: ['M15 18l-6-6 6-6'],
+  next: ['M9 18l6-6-6-6'],
+  settings: [
+    'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z',
+  ],
+  power: ['M18.36 6.64a9 9 0 1 1-12.73 0', 'M12 2v10'],
+  clip: ['M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48'],
+  send: ['M22 2L11 13', 'M22 2l-7 20-4-9-9-4 20-7z'],
+  close: ['M18 6L6 18', 'M6 6l12 12'],
+  link: ['M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'],
+  file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6'],
+  key: ['M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4'],
+  help: ['M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
+  chat: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'],
+};
+
+export function Icon({ name, size = 22, color }: { name: keyof typeof ICONS; size?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      {name === 'settings' && <Circle cx={12} cy={12} r={3} />}
+      {name === 'help' && <Circle cx={12} cy={12} r={10} />}
+      {ICONS[name].map((d) => (
+        <Path key={d} d={d} />
+      ))}
+    </Svg>
+  );
+}
+
+/** Full-height screen: an optional top bar (like the chat's) and scrollable content. */
+export function Screen({ children, top, scroll = true }: { children: ReactNode; top?: ReactNode; scroll?: boolean }) {
+  const { s } = useTheme();
   return (
     <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[s.body, { flex: 1 }]}>{children}</View>
-      )}
+      {top}
+      {/* edge-to-edge Android doesn't resize the window for the keyboard, so lift the content ourselves */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        {scroll ? (
+          <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={[s.body, { flex: 1 }]}>{children}</View>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+export function Logo({ size = 28 }: { size?: number }) {
+  return <Image source={require('../assets/logo.png')} style={{ width: size, height: size }} resizeMode="contain" accessibilityIgnoresInvertColors />;
+}
+
+/** Top bar: the brand (or a back button and a title) on the left, an action on the right. */
+export function TopBar({ title, onBack, right }: { title?: string; onBack?: () => void; right?: ReactNode }) {
+  const { C, s } = useTheme();
   return (
-    <View style={s.header}>
+    <View style={s.topbar}>
       {onBack ? (
-        <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Назад">
-          <Text style={s.back}>‹ Назад</Text>
-        </Pressable>
+        <View style={[s.brand, { flex: 1 }]}>
+          <Pressable onPress={onBack} hitSlop={10} style={s.back} accessibilityRole="button" accessibilityLabel="Назад">
+            <Icon name="back" color={C.signal} size={22} />
+            <Text style={s.backText}>Назад</Text>
+          </Pressable>
+          {title && (
+            <Text style={[s.title, { flex: 1, textAlign: 'right' }]} numberOfLines={1}>
+              {title}
+            </Text>
+          )}
+        </View>
       ) : (
-        <View />
+        <View style={s.brand}>
+          <Logo />
+          <Text style={s.brandText}>Mii Boost</Text>
+        </View>
       )}
-      <Text style={s.headerTitle}>{title}</Text>
-      <View style={{ minWidth: 60, alignItems: 'flex-end' }}>{right}</View>
+      {right}
     </View>
+  );
+}
+
+/** Round-free icon button for top bars and the chat composer. */
+export function IconBtn({ name, onPress, label, color }: { name: keyof typeof ICONS; onPress: () => void; label: string; color?: string }) {
+  const { C } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name={name} color={color ?? C.soft} />
+    </Pressable>
   );
 }
 
@@ -58,82 +252,123 @@ export function Btn({
   title,
   onPress,
   kind = 'primary',
+  icon,
   busy,
   disabled,
   style,
 }: {
   title: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'link' | 'danger';
+  kind?: 'primary' | 'ghost' | 'link' | 'danger';
+  icon?: keyof typeof ICONS;
   busy?: boolean;
   disabled?: boolean;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) {
+  const { C, s } = useTheme();
   const off = disabled || busy;
+  const textColor = kind === 'primary' ? '#FFFFFF' : kind === 'danger' ? C.bad : kind === 'link' ? C.signal : C.ink;
   return (
     <Pressable
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!off, busy: !!busy }}
-      style={({ pressed }) => [s.btn, s[kind], pressed && { opacity: 0.75 }, off && { opacity: 0.5 }, style]}
+      style={[off && { opacity: 0.5 }, style]}
     >
-      {busy ? (
-        <ActivityIndicator color={kind === 'primary' ? '#fff' : C.brand} />
-      ) : (
-        <Text style={[s.btnText, kind !== 'primary' && { color: kind === 'danger' ? C.bad : C.brand }]}>{title}</Text>
+      {({ pressed }) =>
+        kind === 'link' || kind === 'danger' ? (
+          <View style={[s.link, pressed && { opacity: 0.6 }]}>
+            <Text style={[s.linkText, { color: textColor }]}>{title}</Text>
+          </View>
+        ) : (
+          <Cut
+            fill={kind === 'primary' ? (pressed ? C.signalDeep : C.signal) : pressed ? C.tint : undefined}
+            stroke={kind === 'ghost' ? (pressed ? C.signal : C.line) : undefined}
+            style={s.btn}
+          >
+            {busy ? (
+              <ActivityIndicator color={kind === 'primary' ? '#FFFFFF' : C.signal} />
+            ) : (
+              <>
+                {icon && <Icon name={icon} size={19} color={textColor} />}
+                <Text style={[s.btnText, { color: textColor }]}>{title}</Text>
+              </>
+            )}
+          </Cut>
+        )
+      }
+    </Pressable>
+  );
+}
+
+export function Card({ children, style, tint }: { children: ReactNode; style?: StyleProp<ViewStyle>; tint?: boolean }) {
+  const { C, s } = useTheme();
+  return (
+    <Cut cut={14} fill={tint ? C.tint : C.paper} stroke={tint ? C.signal : C.line} strokeWidth={1} style={[s.card, style]}>
+      {children}
+    </Cut>
+  );
+}
+
+/** Small mono label on a tinted cut box, like the site's "БЕЗ РЕГИСТРАЦИИ". */
+export function Eyebrow({ children, color }: { children: string; color?: 'signal' | 'ok' | 'warn' }) {
+  const { C } = useTheme();
+  const fg = color === 'ok' ? C.ok : color === 'warn' ? C.warn : C.signalDeep;
+  const bg = color === 'ok' ? C.okTint : color === 'warn' ? C.warnTint : C.tint;
+  return (
+    <Cut cut={7} fill={bg} style={{ alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 6 }}>
+      <Text style={{ fontFamily: F.mono, fontSize: 11.5, letterSpacing: 0.8, color: fg }}>{children.toUpperCase()}</Text>
+    </Cut>
+  );
+}
+
+/** A tappable card row: icon, title and a short description, chevron on the right. */
+export function Option({ icon, title, sub, onPress }: { icon: keyof typeof ICONS; title: string; sub: string; onPress: () => void }) {
+  const { C, s } = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title}>
+      {({ pressed }) => (
+        <Cut cut={14} fill={pressed ? C.tint : C.paper} stroke={pressed ? C.signal : C.line} strokeWidth={1} style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 14 }]}>
+          <Cut cut={8} fill={C.tint} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={icon} color={C.signal} />
+          </Cut>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.strong}>{title}</Text>
+            <Text style={s.soft}>{sub}</Text>
+          </View>
+          <Icon name="next" color={C.soft} size={20} />
+        </Cut>
       )}
     </Pressable>
   );
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
-  return <View style={[s.card, style]}>{children}</View>;
-}
-
 export function Input(props: TextInputProps) {
-  return <TextInput placeholderTextColor={C.soft} {...props} style={[s.input, props.style]} />;
+  const { C, s } = useTheme();
+  const [focus, setFocus] = useState(false);
+  return (
+    <TextInput
+      placeholderTextColor={C.soft}
+      selectionColor={C.signal}
+      {...props}
+      onFocus={(e) => (setFocus(true), props.onFocus?.(e))}
+      onBlur={(e) => (setFocus(false), props.onBlur?.(e))}
+      style={[s.input, focus && { borderColor: C.signal }, props.style]}
+    />
+  );
 }
 
 export function Hint({ children }: { children: ReactNode }) {
-  return <Text style={s.hint}>{children}</Text>;
+  const { s } = useTheme();
+  return <Text style={s.soft}>{children}</Text>;
 }
 
 export function ErrorText({ text }: { text?: string }) {
+  const { s } = useTheme();
   return text ? (
     <Text style={s.error} accessibilityLiveRegion="polite">
       {text}
     </Text>
   ) : null;
 }
-
-export const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  body: { padding: 20, gap: 14 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: C.ink },
-  back: { fontSize: 16, color: C.brand, minWidth: 60 },
-  h1: { fontSize: 28, fontWeight: '800', color: C.ink },
-  h2: { fontSize: 18, fontWeight: '700', color: C.ink },
-  p: { fontSize: 15, lineHeight: 21, color: C.ink },
-  soft: { fontSize: 14, lineHeight: 20, color: C.soft },
-  btn: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
-  primary: { backgroundColor: C.brand },
-  secondary: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line },
-  link: { backgroundColor: 'transparent', minHeight: 44 },
-  danger: { backgroundColor: 'transparent', minHeight: 44 },
-  btnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  card: { backgroundColor: C.card, borderRadius: 16, padding: 16, gap: 10 },
-  input: {
-    backgroundColor: C.card,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 12,
-    padding: 14,
-    fontSize: 15,
-    color: C.ink,
-  },
-  hint: { fontSize: 14, lineHeight: 20, color: C.soft },
-  error: { fontSize: 14, lineHeight: 20, color: C.bad },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-});
