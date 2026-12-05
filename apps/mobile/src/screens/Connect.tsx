@@ -1,11 +1,10 @@
 import { ApiError, Me, versionLess } from '@miiboost/core';
-import * as Application from 'expo-application';
-import * as SecureStore from 'expo-secure-store';
 import { useEventListener } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Tunnel from '../../modules/awg-tunnel';
+import { appVersion, canPay, openUrl, platformName, store } from '../platform';
 import { Account, PAY_URL, api, connect } from '../session';
 import { Btn, Card, Cut, ErrorText, Eyebrow, F, Hint, Icon, IconBtn, Screen, TopBar, useTheme } from '../ui';
 
@@ -43,7 +42,7 @@ export function Connect({
   // the ID and key are the only way support can find the account: ask to save them until the user says it is done
   const [saveNote, setSaveNote] = useState(false);
   useEffect(() => {
-    SecureStore.getItemAsync('save_note_ok').then((v) => setSaveNote(v !== '1'));
+    store.get('save_note_ok').then((v) => setSaveNote(v !== '1'));
   }, []);
   const startedAt = useRef(0);
   // true from the tap until connect() returns: the tunnel isn't up yet while we ask for permissions
@@ -69,9 +68,9 @@ export function Connect({
   useEffect(() => {
     refreshStatus();
     refreshMe();
-    const current = Application.nativeApplicationVersion ?? '0.0.0';
+    const current = appVersion();
     api
-      .version(Platform.OS)
+      .version(platformName)
       .then((v) => v && versionLess(current, v.latest) && setUpdate({ url: v.url, required: versionLess(current, v.min) }))
       .catch(() => {});
     const poll = setInterval(refreshStatus, 2000);
@@ -122,7 +121,7 @@ export function Connect({
         <Card style={{ marginTop: 40 }}>
           <Text style={s.h2}>Нужно обновить приложение</Text>
           <Hint>Эта версия больше не работает. Скачайте новую — вход сохранится.</Hint>
-          <Btn title="Скачать обновление" onPress={() => Linking.openURL(update.url)} />
+          <Btn title="Скачать обновление" onPress={() => openUrl(update.url)} />
         </Card>
       </Screen>
     );
@@ -132,7 +131,7 @@ export function Connect({
   return (
     <Screen top={<TopBar right={<IconBtn name="settings" label="Настройки" onPress={onSettings} />} />}>
       {update && (
-        <Pressable onPress={() => Linking.openURL(update.url)} accessibilityRole="button">
+        <Pressable onPress={() => openUrl(update.url)} accessibilityRole="button">
           <Card tint>
             <Text style={s.strong}>Вышла новая версия приложения</Text>
             <Text style={[s.soft, { color: C.signal }]}>Нажмите, чтобы скачать</Text>
@@ -173,8 +172,8 @@ export function Connect({
         <Text style={s.p}>{me ? subscriptionText(me) : 'Загружаем данные аккаунта…'}</Text>
         {noTrial && expired && <Hint>Бесплатный час уже использован на этом устройстве или в этой сети.</Hint>}
         {/* iOS: App Store rules forbid pointing to outside payment */}
-        {Platform.OS !== 'ios' && me && !endless && (
-          <Btn title="Продлить подписку" kind={expired ? 'primary' : 'ghost'} onPress={() => Linking.openURL(`${PAY_URL}/?token=${account.token}`)} />
+        {canPay && me && !endless && (
+          <Btn title="Продлить подписку" kind={expired ? 'primary' : 'ghost'} onPress={() => openUrl(`${PAY_URL}/?token=${account.token}`)} />
         )}
       </Card>
 
@@ -191,7 +190,7 @@ export function Connect({
               style={{ flex: 1 }}
               onPress={() => {
                 setSaveNote(false);
-                SecureStore.setItemAsync('save_note_ok', '1');
+                store.set('save_note_ok', '1');
               }}
             />
           </View>

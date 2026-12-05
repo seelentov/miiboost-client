@@ -1,12 +1,11 @@
 import { SupportTicket } from '@miiboost/core';
-import { File } from 'expo-file-system';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 
+import { Picked, openUrl, pickFile } from '../platform';
 import { api, deviceId, deviceLabel } from '../session';
 import { Cut, ErrorText, Eyebrow, Hint, Icon, IconBtn, Input, Screen, TopBar, useTheme } from '../ui';
 
-type Pick = { uri: string; name: string; type: string };
 
 export function Support({ onBack }: { onBack: () => void }) {
   const { C, s } = useTheme();
@@ -14,7 +13,7 @@ export function Support({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState('');
   const [text, setText] = useState('');
-  const [file, setFile] = useState<Pick | null>(null);
+  const [file, setFile] = useState<Picked | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,10 +34,8 @@ export function Support({ onBack }: { onBack: () => void }) {
   }, [load]);
 
   const attach = async () => {
-    const res = await File.pickFileAsync({ mimeTypes: ['image/*'] } as any); // the server takes images only
-    if (res.canceled) return;
-    const f = res.result;
-    setFile({ uri: f.uri, name: f.name || 'image.jpg', type: f.type || 'image/jpeg' });
+    const f = await pickFile(true); // the server takes images only
+    if (f) setFile(f);
   };
 
   const send = async () => {
@@ -48,10 +45,10 @@ export function Support({ onBack }: { onBack: () => void }) {
       const form = new FormData();
       form.append('text', text);
       // the same device id the login uses: support sees which accounts this phone was in, even before login
-      form.append('device_id', deviceId());
-      form.append('platform', deviceLabel());
+      form.append('device_id', await deviceId());
+      form.append('platform', await deviceLabel());
       if (!ticket) form.append('email', email.trim());
-      if (file) form.append('file', file as any);
+      if (file) form.append('file', file.blob ?? ({ uri: file.uri, name: file.name, type: file.type } as any), file.name);
       setTicket(await api.supportSend(form, ticket?.token));
       setText('');
       setFile(null);
@@ -88,7 +85,7 @@ export function Support({ onBack }: { onBack: () => void }) {
                 </Text>
               )}
               {m.file_url && (
-                <Pressable onPress={() => Linking.openURL(api.absolute(m.file_url!))} accessibilityRole="imagebutton" accessibilityLabel="Открыть вложение">
+                <Pressable onPress={() => openUrl(api.absolute(m.file_url!))} accessibilityRole="imagebutton" accessibilityLabel="Открыть вложение">
                   <Image source={{ uri: api.absolute(m.file_url) }} style={{ width: 180, height: 180 }} resizeMode="cover" />
                 </Pressable>
               )}

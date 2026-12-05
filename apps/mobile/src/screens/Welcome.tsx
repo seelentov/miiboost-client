@@ -1,8 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
-import { File } from 'expo-file-system';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { pickFile as pickAny } from '../platform';
 import { Account, login } from '../session';
 import { Btn, ErrorText, Eyebrow, Hint, Input, Option, Screen, TopBar, useTheme } from '../ui';
 
@@ -40,9 +40,8 @@ export function Welcome({
   const pickFile = async () => {
     setError('');
     try {
-      const res = await File.pickFileAsync();
-      if (res.canceled) return;
-      await run('vip', await res.result.text());
+      const f = await pickAny();
+      if (f) await run('vip', await f.text());
     } catch (e: any) {
       setError(e?.message || 'Не удалось открыть файл');
     }
@@ -69,7 +68,7 @@ export function Welcome({
       <Hint>{hint}</Hint>
       <Input value={text} onChangeText={setText} placeholder={placeholder} autoCapitalize="none" autoCorrect={false} multiline style={{ minHeight: 96, textAlignVertical: 'top' }} />
       <View style={s.row}>
-        <Btn title="Вставить" kind="ghost" style={{ flex: 1 }} onPress={async () => setText(await Clipboard.getStringAsync())} />
+        <Btn title="Вставить" kind="ghost" style={{ flex: 1 }} onPress={async () => setText(await Clipboard.getStringAsync().catch(() => text))} />
         <Btn title="Войти" style={{ flex: 1 }} busy={busy} disabled={!text.trim()} onPress={() => run(type, text)} />
       </View>
       <ErrorText text={error} />

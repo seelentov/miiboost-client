@@ -8,6 +8,8 @@ import { Help } from './src/screens/Help';
 import { Settings } from './src/screens/Settings';
 import { Support } from './src/screens/Support';
 import { Welcome } from './src/screens/Welcome';
+import { loadFonts } from './src/fonts';
+import { ready } from './src/platform';
 import { Account, loadAccount } from './src/session';
 import { Btn, ErrorText, Logo, Screen, TopBar, useTheme } from './src/ui';
 
@@ -24,7 +26,10 @@ export default function App() {
   const boot = useCallback(async () => {
     setBootError('');
     try {
-      setAccount(await loadAccount());
+      // fonts: a missing one only falls back to the system font
+      await ready;
+      const [a] = await Promise.all([loadAccount(), loadFonts().catch(() => {})]);
+      setAccount(a);
     } catch (e: any) {
       setBootError(e?.message || 'Нет связи с сервером');
     }

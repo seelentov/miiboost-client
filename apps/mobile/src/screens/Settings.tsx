@@ -1,9 +1,9 @@
-import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Alert, Platform, Text } from 'react-native';
+import { Text } from 'react-native';
 
 import Tunnel from '../../modules/awg-tunnel';
+import { appVersion, confirmAsk, isAndroid } from '../platform';
 import { Account, logout } from '../session';
 import { Btn, Card, Eyebrow, Hint, Option, Screen, TopBar, useTheme } from '../ui';
 
@@ -30,18 +30,11 @@ export function Settings({
     setTimeout(() => setCopied(''), 2000);
   };
 
-  const askLogout = () =>
-    Alert.alert('Выйти из аккаунта?', 'VPN отключится, а место для устройства освободится. Войти снова можно в любой момент.', [
-      { text: 'Отмена', style: 'cancel' },
-      {
-        text: 'Выйти',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-          onLoggedOut();
-        },
-      },
-    ]);
+  const askLogout = async () => {
+    if (!(await confirmAsk('Выйти из аккаунта?', 'VPN отключится, а место для устройства освободится. Войти снова можно в любой момент.', 'Выйти'))) return;
+    await logout();
+    onLoggedOut();
+  };
 
   return (
     <Screen top={<TopBar onBack={onBack} title="Настройки" />}>
@@ -69,7 +62,7 @@ export function Settings({
         )}
       </Card>
 
-      {Platform.OS === 'android' && (
+      {isAndroid && (
         <Card>
           <Eyebrow>Чтобы VPN не отключался</Eyebrow>
           <Hint>
@@ -84,7 +77,7 @@ export function Settings({
       <Option icon="chat" title="Поддержка" sub="Ответим здесь и на вашу почту" onPress={onSupport} />
 
       <Btn title="Выйти из аккаунта" kind="danger" onPress={askLogout} />
-      <Text style={[s.mono, { textAlign: 'center' }]}>Mii Boost {Application.nativeApplicationVersion}</Text>
+      <Text style={[s.mono, { textAlign: 'center' }]}>Mii Boost {appVersion()}</Text>
     </Screen>
   );
 }
