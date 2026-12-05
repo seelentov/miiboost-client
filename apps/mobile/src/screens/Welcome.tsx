@@ -105,7 +105,7 @@ export function Welcome({
         <Text style={s.h1}>Как вы получили доступ?</Text>
         <Option icon="link" title="Ссылка подключения" sub="Начинается с vpn://" onPress={() => go('link')} />
         <Option icon="file" title="Файл .conf" sub="Мы присылали его в Telegram или на почту" onPress={pickFile} />
-        <Option icon="key" title="Ключ с сайта" sub="Из личного кабинета на miiboost.ru" onPress={() => go('key')} />
+        <Option icon="key" title="Ключ с сайта" sub="Если вы подключались через чат на miiboost.ru — подписка перенесётся" onPress={() => go('key')} />
         <ErrorText text={error} />
         <Btn title="Где это найти?" kind="link" onPress={() => onHelp('vip')} />
       </Screen>
