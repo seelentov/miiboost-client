@@ -45,6 +45,9 @@ export async function deviceLabel(): Promise<string> {
   return [`${Platform.OS === 'android' ? 'Android' : 'iOS'} app ${appVersion()}`, model, os].filter(Boolean).join(' · ');
 }
 
+/** Android: none, Connect times a request on a warm OkHttp connection instead. */
+export const tcpPing: ((host: string) => Promise<number>) | null = null;
+
 /** fetch for the API client (the desktop one goes through Rust: no CORS there). */
 export const httpFetch: typeof fetch = (...a) => fetch(...a);
 

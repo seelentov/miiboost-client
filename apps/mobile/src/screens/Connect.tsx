@@ -5,7 +5,7 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import Tunnel from '../../modules/awg-tunnel';
-import { appVersion, canPay, openUrl, platformName, store } from '../platform';
+import { appVersion, canPay, openUrl, platformName, store, tcpPing } from '../platform';
 import { Account, BASE_URLS, PAY_URL, api, connect } from '../session';
 import { Btn, Card, Cut, ErrorText, Eyebrow, F, Hint, Icon, IconBtn, Screen, TopBar, useTheme } from '../ui';
 
@@ -128,19 +128,24 @@ export function Connect({
   useEffect(() => {
     if (phase !== 'on') return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    // ping: time a HEAD to the site on a connection the first HEAD left open, so connect + TLS are not
-    // counted (they are 3 round trips); the best of the last 3 hides one-off stalls
+    // ping = one round trip to the site through the tunnel: a TCP connect on desktop, or a HEAD on the
+    // connection the first HEAD left open (OkHttp keeps it); the best of the last 3 hides one-off stalls
     const measure = async () => {
-      const head = () => fetch(BASE_URLS[0] + '/robots.txt', { method: 'HEAD', mode: 'no-cors', cache: 'no-store' });
-      let t0 = 0;
+      let ms: number;
       try {
-        await head();
-        t0 = Date.now();
-        await head();
+        if (tcpPing) {
+          ms = await tcpPing(new URL(BASE_URLS[0]).hostname);
+        } else {
+          const head = () => fetch(BASE_URLS[0] + '/robots.txt', { method: 'HEAD', cache: 'no-store' });
+          await head();
+          const t0 = Date.now();
+          await head();
+          ms = Date.now() - t0;
+        }
       } catch {
         return;
       }
-      pings.current = [...pings.current.slice(-2), Date.now() - t0];
+      pings.current = [...pings.current.slice(-2), ms];
       const best = Math.min(...pings.current);
       setStats((s0) => ({ down: s0?.down ?? 0, up: s0?.up ?? 0, ping: best }));
     };

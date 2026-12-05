@@ -128,12 +128,27 @@ async fn tunnel_status() -> Value {
     helper_async(json!({"cmd": "status"})).await.unwrap_or_else(|_| json!({"connected": false, "rxBytes": 0, "txBytes": 0, "lastHandshakeMs": 0}))
 }
 
+/// Round trip to host:443 = the TCP connect time (the webview opens a fresh connection per fetch,
+/// so timing a request there counts connect + TLS too).
+#[tauri::command]
+async fn ping(host: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+        use std::net::{TcpStream, ToSocketAddrs};
+        let addr = (host.as_str(), 443).to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or_else(|| "no address".to_string())?;
+        let t0 = std::time::Instant::now();
+        TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
+        Ok(t0.elapsed().as_millis() as u64)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
-        .invoke_handler(tauri::generate_handler![device_info, tunnel_prepare, tunnel_up, tunnel_down, tunnel_status])
+        .invoke_handler(tauri::generate_handler![device_info, tunnel_prepare, tunnel_up, tunnel_down, tunnel_status, ping])
         .run(tauri::generate_context!())
         .expect("error while running Mii Boost");
 }

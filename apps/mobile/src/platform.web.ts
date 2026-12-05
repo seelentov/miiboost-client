@@ -43,6 +43,9 @@ export async function deviceLabel(): Promise<string> {
   return [`${os} app ${info.version}`, `${os} ${info.os_version}`.trim(), info.arch].filter(Boolean).join(' · ');
 }
 
+/** TCP connect time to host:443 in ms, measured on the Rust side. */
+export const tcpPing: ((host: string) => Promise<number>) | null = (host) => invoke<number>('ping', { host });
+
 /** Through Rust: the webview's own fetch would need CORS on the server for tauri:// origins. */
 export const httpFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers);
