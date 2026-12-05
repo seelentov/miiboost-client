@@ -12,11 +12,11 @@ case "$TARGET" in
   x86_64-pc-windows-msvc) build windows amd64 "$OUT/mii-helper-$TARGET.exe" ;;
   x86_64-unknown-linux-gnu) build linux amd64 "$OUT/mii-helper-$TARGET" ;;
   universal-apple-darwin)
-    build darwin arm64 "$OUT/mii-helper-arm64"
-    build darwin amd64 "$OUT/mii-helper-amd64"
-    lipo -create -output "$OUT/mii-helper-$TARGET" "$OUT/mii-helper-arm64" "$OUT/mii-helper-amd64"
-    rm "$OUT/mii-helper-arm64" "$OUT/mii-helper-amd64"
-    codesign --force -s - "$OUT/mii-helper-$TARGET" ;;
+    # tauri builds each arch with its own sidecar, then bundles the universal one
+    build darwin arm64 "$OUT/mii-helper-aarch64-apple-darwin"
+    build darwin amd64 "$OUT/mii-helper-x86_64-apple-darwin"
+    lipo -create -output "$OUT/mii-helper-$TARGET" "$OUT/mii-helper-aarch64-apple-darwin" "$OUT/mii-helper-x86_64-apple-darwin"
+    for f in "$OUT"/mii-helper-*darwin; do codesign --force -s - "$f"; done ;;
   *) echo "unknown target $TARGET" >&2; exit 1 ;;
 esac
 ls -la "$OUT"
