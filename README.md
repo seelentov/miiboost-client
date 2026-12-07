@@ -64,7 +64,8 @@ helper accepts only the config keys it knows (no PostUp or other scripts).
 - After login the app uses the site chat API with the same token: `/api/chat/me`,
   `/api/chat/best-server`, `/api/chat/dl/:server?slot=N`. Support uses `/api/support/*`.
 - `POST /api/app/logout` frees the device slot.
-- Self-update: `https://miiboost.ru/app/version` (no .json: nginx blocks .json URIs) (`latest`, `min`, `url` per platform).
+- Self-update: [`version.json`](version.json) in this repo (`latest`, `min`, `url` per platform). The apps read
+  `https://miiboost.ru/app/version`, which serves this file, and fall back to it on GitHub when the site is unreachable.
 - Mirror domains go into `BASE_URLS` in `apps/mobile/src/session.ts`.
 
 What the app sends: the device id above, a device label (OS, its version, app version, CPU
@@ -106,8 +107,8 @@ Linux deb and rpm, as artifacts. The helper alone: `scripts/build-helper.sh <tar
 2. Build the APK (`scripts/remote-build-apk.sh`) and run the `Desktop` workflow.
 3. Create the GitHub release `vX.Y.Z` with the files under the fixed names from the table above
    (the site links to `releases/latest/download/<name>`) and `SHA256SUMS`.
-4. Update `public/app/version` on the site (no .json: nginx blocks .json URIs): `latest` (and
-   `min` to force an update), `url` per platform.
+4. Update [`version.json`](version.json) and push to `main`: `latest` (and `min` to force an update), `url` per
+   platform. The site picks it up within 5 minutes; nothing to change on the server.
 
 ## Tests
 
