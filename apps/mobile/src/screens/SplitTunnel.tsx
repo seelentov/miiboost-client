@@ -81,6 +81,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   };
 
   const addSite = () => {
+    if (!siteText.trim()) return;
     const site = siteFrom(siteText);
     if (!site) return setSiteError('Не похоже на адрес сайта. Пример: gosuslugi.ru');
     if (!sites.includes(site) && onSites.length >= MAX_SITES) return setSiteError(`Можно добавить до ${MAX_SITES} сайтов`);
