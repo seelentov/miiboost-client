@@ -26,7 +26,9 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     Promise.all([Tunnel.listApps(), Tunnel.getSplit()])
       .then(([list, sp]) => {
-        setApps(list);
+        // picked apps first, once: re-sorting on every tick would move the focused row away from a TV remote
+        const was = new Set(sp.apps);
+        setApps([...list.filter((a) => was.has(a.pkg)), ...list.filter((a) => !was.has(a.pkg))]);
         setMode(sp.mode);
         setPicked(new Set(sp.apps));
         saved.current = { mode: sp.mode, apps: [...sp.apps].sort().join(',') };
@@ -37,10 +39,8 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     const list = apps ?? [];
-    // picked apps first, so the choice is visible without scrolling
-    const sorted = [...list.filter((a) => picked.has(a.pkg)), ...list.filter((a) => !picked.has(a.pkg))];
-    return t ? sorted.filter((a) => a.label.toLowerCase().includes(t) || a.pkg.includes(t)) : sorted;
-  }, [apps, q, picked]);
+    return t ? list.filter((a) => a.label.toLowerCase().includes(t) || a.pkg.includes(t)) : list;
+  }, [apps, q]);
 
   const pickedNow = [...picked].sort().join(',');
   const dirty = mode !== saved.current.mode || (mode !== 'off' && pickedNow !== saved.current.apps);
