@@ -1,5 +1,5 @@
 {
-  "android": {"latest": "0.4.5", "min": "0.0.0", "url": "https://github.com/seelentov/miiboost-client/releases/latest/download/miiboost-android.apk"},
+  "android": {"latest": "0.4.6", "min": "0.0.0", "url": "https://github.com/seelentov/miiboost-client/releases/latest/download/miiboost-android.apk"},
   "windows": {"latest": "0.4.5", "min": "0.0.0", "url": "https://github.com/seelentov/miiboost-client/releases/latest/download/miiboost-windows-setup.exe"},
   "macos": {"latest": "0.4.5", "min": "0.0.0", "url": "https://github.com/seelentov/miiboost-client/releases/latest/download/miiboost-macos.dmg"},
   "linux": {"latest": "0.4.5", "min": "0.0.0", "url": "https://github.com/seelentov/miiboost-client/releases/latest"}
