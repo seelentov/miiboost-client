@@ -1,3 +1,4 @@
+import { userMessage } from '@miiboost/core';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -31,7 +32,7 @@ export function Welcome({
       const r = await login(type, input);
       onLogin(r.account, r.noTrial);
     } catch (e: any) {
-      setError(e?.message || 'Не получилось. Попробуйте ещё раз');
+      setError(userMessage(e, 'Не получилось. Попробуйте ещё раз'));
     } finally {
       setBusy(false);
     }
@@ -43,7 +44,7 @@ export function Welcome({
       const f = await pickAny();
       if (f) await run('vip', await f.text());
     } catch (e: any) {
-      setError(e?.message || 'Не удалось открыть файл');
+      setError(userMessage(e, 'Не удалось открыть файл. Выберите файл .conf, который вы получили от нас'));
     }
   };
 

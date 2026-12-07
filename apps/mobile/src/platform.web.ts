@@ -1,4 +1,5 @@
 // Desktop (Tauri) build of platform.ts: Windows, macOS, Linux. The Rust side is apps/desktop/src-tauri.
+import { ConfigError, MAX_CONFIG_BYTES, NOT_A_CONFIG } from '@miiboost/core';
 import { invoke } from '@tauri-apps/api/core';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { openUrl as tauriOpen } from '@tauri-apps/plugin-opener';
@@ -73,7 +74,10 @@ export function pickFile(images = false): Promise<Picked | null> {
     input.onchange = () => {
       const f = input.files?.[0];
       if (!f) return resolve(null);
-      resolve({ uri: URL.createObjectURL(f), name: f.name, type: f.type || 'application/octet-stream', text: () => f.text(), blob: f });
+      resolve({ uri: URL.createObjectURL(f), name: f.name, type: f.type || 'application/octet-stream', text: async () => {
+        if (f.size > MAX_CONFIG_BYTES) throw new ConfigError(NOT_A_CONFIG);
+        return f.text();
+      }, blob: f });
     };
     input.oncancel = () => resolve(null);
     input.click();

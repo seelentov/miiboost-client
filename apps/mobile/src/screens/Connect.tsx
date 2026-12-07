@@ -1,4 +1,4 @@
-import { ApiError, Me, versionLess } from '@miiboost/core';
+import { ApiError, Me, userMessage, versionLess } from '@miiboost/core';
 import { useEventListener } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -175,7 +175,7 @@ export function Connect({
         await Tunnel.disconnect();
       }
     } catch (e: any) {
-      setError(e?.message || 'Не удалось подключиться. Попробуйте ещё раз');
+      setError(userMessage(e, 'Не удалось подключиться. Попробуйте ещё раз'));
       if (e instanceof ApiError && e.status === 403) refreshMe();
     } finally {
       pending.current = false;

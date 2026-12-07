@@ -1,5 +1,5 @@
 // Account and connection state that survives app restarts (token, slot, last config).
-import { Api, ApiError, LoginResult, LoginType, normalizeConfig, vipKeyHash } from '@miiboost/core';
+import { Api, ApiError, LoginResult, LoginType, normalizeConfig, UserError, vipKeyHash } from '@miiboost/core';
 import * as Crypto from 'expo-crypto';
 
 import Tunnel from '../modules/awg-tunnel';
@@ -89,7 +89,7 @@ export async function logout(): Promise<void> {
 export async function connect(account: Account): Promise<void> {
   await askNotifications();
   if (!(await Tunnel.prepare())) {
-    throw new Error('Разрешите приложению подключение: без этого защищённый канал не включится');
+    throw new UserError('Разрешите приложению подключение: без этого защищённый канал не включится');
   }
   let config: string;
   let vless = ''; // empty: the tunnel keeps the fallback config it saved last time

@@ -1,4 +1,5 @@
 // Everything that differs between the phone and the desktop (platform.web.ts, Tauri) build.
+import { ConfigError, MAX_CONFIG_BYTES, NOT_A_CONFIG } from '@miiboost/core';
 import * as Application from 'expo-application';
 import { File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
@@ -72,7 +73,11 @@ export async function pickFile(images = false): Promise<Picked | null> {
   const res = await File.pickFileAsync(images ? ({ mimeTypes: ['image/*'] } as any) : undefined);
   if (res.canceled) return null;
   const f = res.result;
-  return { uri: f.uri, name: f.name || 'image.jpg', type: f.type || 'image/jpeg', text: () => f.text() };
+  const text = async () => {
+    if ((f.size ?? 0) > MAX_CONFIG_BYTES) throw new ConfigError(NOT_A_CONFIG); // a video picked by mistake ran out of memory
+    return f.text();
+  };
+  return { uri: f.uri, name: f.name || 'image.jpg', type: f.type || 'image/jpeg', text };
 }
 
 /** The "Mii Boost подключён" notification with "Отключить" needs this on Android 13+; a refusal only hides it. */

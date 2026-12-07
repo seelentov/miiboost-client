@@ -40,3 +40,11 @@ test('vip key hash matches the server (sha256 hex of the key string)', async () 
   const h = await vipKeyHash(conf, async (s) => createHash('sha256').update(s).digest('hex'));
   assert.equal(h, createHash('sha256').update(key).digest('hex'));
 });
+
+test('userMessage shows our own errors and hides native ones', async () => {
+  const { userMessage, ConfigError, ApiError } = { ...(await import('./config.ts')), ...(await import('./api.ts')) };
+  assert.equal(userMessage(new ConfigError('нет'), 'fb'), 'нет');
+  assert.equal(userMessage(new ApiError(0, 'нет связи'), 'fb'), 'нет связи');
+  assert.equal(userMessage(new Error("Call to function 'FileSystemFile.text' has been rejected"), 'fb'), 'fb');
+  assert.equal(userMessage('boom', 'fb'), 'fb');
+});

@@ -2,6 +2,7 @@
 // from /api/app/login, so app and site always show the same account.
 
 export class ApiError extends Error {
+  readonly userFacing = true; // see userMessage in config.ts
   status: number;
   constructor(status: number, message: string) {
     super(message);

@@ -1,3 +1,4 @@
+import { userMessage } from '@miiboost/core';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, View } from 'react-native';
@@ -31,7 +32,7 @@ export default function App() {
       const [a] = await Promise.all([loadAccount(), loadFonts().catch(() => {}), loadThemePref()]);
       setAccount(a);
     } catch (e: any) {
-      setBootError(e?.message || 'Нет связи с сервером');
+      setBootError(userMessage(e, 'Нет связи с сервером'));
     }
   }, []);
 

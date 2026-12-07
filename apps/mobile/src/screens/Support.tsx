@@ -1,4 +1,4 @@
-import { SupportTicket } from '@miiboost/core';
+import { SupportTicket, userMessage } from '@miiboost/core';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 
@@ -53,7 +53,7 @@ export function Support({ onBack }: { onBack: () => void }) {
       setText('');
       setFile(null);
     } catch (e: any) {
-      setError(e?.message || 'Не получилось отправить. Попробуйте ещё раз');
+      setError(userMessage(e, 'Не получилось отправить. Попробуйте ещё раз'));
     } finally {
       setBusy(false);
     }

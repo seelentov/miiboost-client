@@ -1,7 +1,21 @@
 // Parsing of what a VIP client brings: an AmneziaWG/WireGuard .conf or a vpn:// link.
 import { inflate } from 'pako';
 
-export class ConfigError extends Error {}
+/** An error whose message is written for the user. Anything else (native modules, JS internals) is shown
+ * as a plain fallback text instead of "Call to function … has been rejected". */
+export class UserError extends Error {
+  readonly userFacing = true;
+}
+
+export class ConfigError extends UserError {}
+
+export function userMessage(e: unknown, fallback: string): string {
+  return (e as any)?.userFacing === true && (e as Error).message ? (e as Error).message : fallback;
+}
+
+export const NOT_A_CONFIG = 'Это не файл подключения. Нужен файл .conf, который вы получили от нас';
+/** Our .conf files are under 1 KB; anything this big is the wrong file and must not be read into memory. */
+export const MAX_CONFIG_BYTES = 64 * 1024;
 
 /** Returns the PrivateKey of a .conf, or throws ConfigError when the text is not a usable config. */
 export function configPrivateKey(conf: string): string {
@@ -19,7 +33,7 @@ export function configPrivateKey(conf: string): string {
     if (k === 'Endpoint' && v) hasEndpoint = true;
   }
   if (!/^[A-Za-z0-9+/]{43}=$/.test(key) || !hasPeer || !hasEndpoint) {
-    throw new ConfigError('Это не файл подключения. Нужен файл .conf, который вы получили от нас');
+    throw new ConfigError(NOT_A_CONFIG);
   }
   return key;
 }
