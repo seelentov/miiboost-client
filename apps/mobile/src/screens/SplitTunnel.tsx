@@ -26,7 +26,10 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const [mode, setMode] = useState<SplitMode>('off');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [siteMode, setSiteMode] = useState<SplitMode>('off');
+  // every site added on this screen; unticking keeps its row (and a TV remote's focus) until the next visit
   const [sites, setSites] = useState<string[]>([]);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const onSites = sites.filter((x) => !off.has(x));
   const [siteText, setSiteText] = useState('');
   const [siteError, setSiteError] = useState('');
   const saved = useRef({ mode: 'off' as SplitMode, apps: '', siteMode: 'off' as SplitMode, sites: '' });
@@ -63,9 +66,9 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   }, [apps, q]);
 
   const appsDirty = mode !== saved.current.mode || (mode !== 'off' && key(picked) !== saved.current.apps);
-  const sitesDirty = siteMode !== saved.current.siteMode || (siteMode !== 'off' && key(sites) !== saved.current.sites);
+  const sitesDirty = siteMode !== saved.current.siteMode || (siteMode !== 'off' && key(onSites) !== saved.current.sites);
   const dirty = appsDirty || sitesDirty;
-  const emptyOnly = (mode === 'only' && picked.size === 0) || (siteMode === 'only' && sites.length === 0);
+  const emptyOnly = (mode === 'only' && picked.size === 0) || (siteMode === 'only' && onSites.length === 0);
 
   const toggle = (pkg: string) => {
     setDone(false);
@@ -80,11 +83,16 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const addSite = () => {
     const site = siteFrom(siteText);
     if (!site) return setSiteError('Не похоже на адрес сайта. Пример: gosuslugi.ru');
-    if (sites.length >= MAX_SITES) return setSiteError(`Можно добавить до ${MAX_SITES} сайтов`);
+    if (!sites.includes(site) && onSites.length >= MAX_SITES) return setSiteError(`Можно добавить до ${MAX_SITES} сайтов`);
     setSiteError('');
     setSiteText('');
     setDone(false);
     if (!sites.includes(site)) setSites([...sites, site]);
+    setOff((o) => {
+      const n = new Set(o);
+      n.delete(site);
+      return n;
+    });
   };
 
   const save = async () => {
@@ -98,7 +106,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
         saved.current = { ...saved.current, mode, apps: key(list) };
       }
       if (sitesDirty) {
-        const list = siteMode === 'off' ? [] : sites;
+        const list = siteMode === 'off' ? [] : onSites;
         await Tunnel.setSites(siteMode, list);
         saved.current = { ...saved.current, siteMode, sites: key(list) };
       }
@@ -188,29 +196,47 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
       {siteMode !== 'off' && (
         <Card>
           <Eyebrow>{siteMode === 'except' ? 'Сайты без VPN' : 'Сайты через VPN'}</Eyebrow>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <View style={{ flex: 1 }}>
-              <Input
-                value={siteText}
-                onChangeText={(t) => (setSiteText(t), setSiteError(''))}
-                onSubmitEditing={addSite}
-                placeholder="gosuslugi.ru"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-              />
-            </View>
-            <Btn title="Добавить" kind="ghost" onPress={addSite} />
-          </View>
+          {/* one control per line: a TV remote moves straight down through them */}
+          <Input
+            value={siteText}
+            onChangeText={(t) => (setSiteText(t), setSiteError(''))}
+            onSubmitEditing={addSite}
+            placeholder="gosuslugi.ru"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+          />
+          <Btn title="Добавить сайт" kind="ghost" onPress={addSite} />
           <ErrorText text={siteError} />
-          {sites.map((site) => (
-            <View key={site} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }}>
-              <Text style={[s.strong, { flex: 1 }]} numberOfLines={1}>
-                {site}
-              </Text>
-              <Btn title="Убрать" kind="link" onPress={() => (setSites(sites.filter((x) => x !== site)), setDone(false))} />
-            </View>
-          ))}
+          {sites.map((site) => {
+            const on = !off.has(site);
+            return (
+              <Pressable
+                key={site}
+                onPress={() => {
+                  setDone(false);
+                  setOff((o) => {
+                    const n = new Set(o);
+                    if (n.has(site)) n.delete(site);
+                    else n.add(site);
+                    return n;
+                  });
+                }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={site}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 4 }}
+              >
+                <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? C.signal : C.soft, backgroundColor: on ? C.signal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                  {on && <Text style={{ color: C.paper, fontFamily: F.semi, fontSize: 14, lineHeight: 16 }}>✓</Text>}
+                </View>
+                <Text style={[s.strong, { flex: 1 }]} numberOfLines={1}>
+                  {site}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {off.size > 0 && <Hint>Сайты без галочки не используются и пропадут из списка при следующем открытии.</Hint>}
           <Hint>Поддомены тоже учитываются: vk.com включает m.vk.com. Если сайт открывается не так, как задано, переподключитесь.</Hint>
         </Card>
       )}
