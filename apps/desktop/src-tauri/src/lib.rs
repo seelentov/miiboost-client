@@ -118,8 +118,10 @@ async fn tunnel_prepare(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
-async fn tunnel_up(config: String) -> Result<(), String> {
-    helper_async(json!({"cmd": "up", "config": config})).await.map(|_| ())
+async fn tunnel_up(config: String, sites_mode: Option<String>, sites: Option<Vec<String>>) -> Result<(), String> {
+    // split tunneling by site: the helper resolves the sites and routes them (see helper/sites.go)
+    let req = json!({"cmd": "up", "config": config, "sites_mode": sites_mode.unwrap_or_default(), "sites": sites.unwrap_or_default()});
+    helper_async(req).await.map(|_| ())
 }
 
 #[tauri::command]

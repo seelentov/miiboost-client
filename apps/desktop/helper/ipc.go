@@ -12,7 +12,7 @@ import (
 )
 
 // The app talks to the helper with one JSON line per connection:
-//   {"cmd":"up","config":"[Interface]..."} | {"cmd":"down"} | {"cmd":"status"} | {"cmd":"version"}
+//   {"cmd":"up","config":"[Interface]...","sites_mode":"except","sites":["gosuslugi.ru"]} | {"cmd":"down"} | {"cmd":"status"} | {"cmd":"version"}
 // and gets one JSON line back: {"error":"..."} or the Status / {"version":"..."}.
 
 // version is set at build time (-ldflags "-X main.version=..."); the app reinstalls an older helper on macOS.
@@ -21,6 +21,9 @@ var version = "dev"
 type request struct {
 	Cmd    string `json:"cmd"`
 	Config string `json:"config"`
+	// split tunneling by site: "except" | "only" | "" with host names
+	SitesMode string   `json:"sites_mode"`
+	Sites     []string `json:"sites"`
 }
 
 type Status struct {
@@ -79,6 +82,7 @@ func handle(t Tunnel, req request) (res response) {
 	case "up":
 		c, err := Parse(req.Config)
 		if err == nil {
+			applySites(c, req.SitesMode, req.Sites)
 			err = t.Up(c)
 		}
 		if err != nil {

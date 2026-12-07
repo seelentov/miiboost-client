@@ -17,4 +17,5 @@ export type TunnelStatus = {
 /** Split tunneling by app: off, only the picked apps use the VPN, or all apps except the picked ones. */
 export type SplitMode = 'off' | 'only' | 'except';
 export type Split = { mode: SplitMode; apps: string[] };
+export type SiteSplit = { mode: SplitMode; sites: string[] };
 export type AppInfo = { pkg: string; label: string; icon?: string }; // icon: PNG data URI

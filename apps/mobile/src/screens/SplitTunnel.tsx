@@ -1,39 +1,59 @@
-// Split tunneling by app (Android), like AmneziaVPN: all apps, all but the picked ones, or only the picked ones.
-import { userMessage } from '@miiboost/core';
+// Split tunneling, like AmneziaVPN: by app (Android) and by site (everywhere): all, all but the picked ones, or only them.
+import { MAX_SITES, siteFrom, userMessage } from '@miiboost/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Text, View } from 'react-native';
 
 import Tunnel, { AppInfo, SplitMode } from '../../modules/awg-tunnel';
+import { isAndroid } from '../platform';
 import { Btn, Card, ErrorText, Eyebrow, F, Hint, Input, Pressable, Screen, TopBar, useTheme } from '../ui';
 
-const MODES: [SplitMode, string, string][] = [
+const APP_MODES: [SplitMode, string, string][] = [
   ['off', 'Все приложения через VPN', 'Как обычно'],
   ['except', 'Все, кроме выбранных', 'Выбранные приложения работают без VPN, например банки или Госуслуги'],
   ['only', 'Только выбранные', 'Через VPN идут только отмеченные приложения, остальные — напрямую'],
 ];
+const SITE_MODES: [SplitMode, string, string][] = [
+  ['off', 'Все сайты через VPN', 'Как обычно'],
+  ['except', 'Все, кроме выбранных', 'Выбранные сайты открываются без VPN'],
+  ['only', 'Только выбранные', 'Через VPN идут только эти сайты, остальные — напрямую'],
+];
+
+const key = (xs: Iterable<string>) => [...xs].sort().join(',');
 
 export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const { C, s } = useTheme();
-  const [apps, setApps] = useState<AppInfo[] | null>(null);
+  const [apps, setApps] = useState<AppInfo[] | null>(isAndroid ? null : []);
   const [mode, setMode] = useState<SplitMode>('off');
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const saved = useRef({ mode: 'off' as SplitMode, apps: '' });
+  const [siteMode, setSiteMode] = useState<SplitMode>('off');
+  const [sites, setSites] = useState<string[]>([]);
+  const [siteText, setSiteText] = useState('');
+  const [siteError, setSiteError] = useState('');
+  const saved = useRef({ mode: 'off' as SplitMode, apps: '', siteMode: 'off' as SplitMode, sites: '' });
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    Promise.all([Tunnel.listApps(), Tunnel.getSplit()])
-      .then(([list, sp]) => {
+    Promise.all([
+      isAndroid ? Tunnel.listApps() : Promise.resolve([] as AppInfo[]),
+      isAndroid ? Tunnel.getSplit() : Promise.resolve({ mode: 'off' as SplitMode, apps: [] as string[] }),
+      Tunnel.getSites(),
+    ])
+      .then(([list, sp, si]) => {
         // picked apps first, once: re-sorting on every tick would move the focused row away from a TV remote
         const was = new Set(sp.apps);
         setApps([...list.filter((a) => was.has(a.pkg)), ...list.filter((a) => !was.has(a.pkg))]);
         setMode(sp.mode);
-        setPicked(new Set(sp.apps));
-        saved.current = { mode: sp.mode, apps: [...sp.apps].sort().join(',') };
+        // picks the list no longer offers (system apps such as Settings, uninstalled apps) are dropped
+        const offered = new Set(list.map((a) => a.pkg));
+        setPicked(new Set(sp.apps.filter((p) => offered.has(p))));
+        setSiteMode(si.mode);
+        setSites(si.sites);
+        saved.current = { mode: sp.mode, apps: key(sp.apps), siteMode: si.mode, sites: key(si.sites) };
       })
-      .catch((e) => setError(userMessage(e, 'Не удалось получить список приложений')));
+      .catch((e) => setError(userMessage(e, 'Не удалось загрузить настройки')));
   }, []);
 
   const shown = useMemo(() => {
@@ -42,9 +62,10 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
     return t ? list.filter((a) => a.label.toLowerCase().includes(t) || a.pkg.includes(t)) : list;
   }, [apps, q]);
 
-  const pickedNow = [...picked].sort().join(',');
-  const dirty = mode !== saved.current.mode || (mode !== 'off' && pickedNow !== saved.current.apps);
-  const emptyOnly = mode === 'only' && picked.size === 0;
+  const appsDirty = mode !== saved.current.mode || (mode !== 'off' && key(picked) !== saved.current.apps);
+  const sitesDirty = siteMode !== saved.current.siteMode || (siteMode !== 'off' && key(sites) !== saved.current.sites);
+  const dirty = appsDirty || sitesDirty;
+  const emptyOnly = (mode === 'only' && picked.size === 0) || (siteMode === 'only' && sites.length === 0);
 
   const toggle = (pkg: string) => {
     setDone(false);
@@ -56,14 +77,31 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
     });
   };
 
+  const addSite = () => {
+    const site = siteFrom(siteText);
+    if (!site) return setSiteError('Не похоже на адрес сайта. Пример: gosuslugi.ru');
+    if (sites.length >= MAX_SITES) return setSiteError(`Можно добавить до ${MAX_SITES} сайтов`);
+    setSiteError('');
+    setSiteText('');
+    setDone(false);
+    if (!sites.includes(site)) setSites([...sites, site]);
+  };
+
   const save = async () => {
     if (busy || !dirty || emptyOnly) return;
     setBusy(true);
     setError('');
     try {
-      const list = mode === 'off' ? [] : [...picked];
-      await Tunnel.setSplit(mode, list);
-      saved.current = { mode, apps: [...list].sort().join(',') };
+      if (appsDirty) {
+        const list = mode === 'off' ? [] : [...picked];
+        await Tunnel.setSplit(mode, list);
+        saved.current = { ...saved.current, mode, apps: key(list) };
+      }
+      if (sitesDirty) {
+        const list = siteMode === 'off' ? [] : sites;
+        await Tunnel.setSites(siteMode, list);
+        saved.current = { ...saved.current, siteMode, sites: key(list) };
+      }
       setDone(true);
     } catch (e) {
       setError(userMessage(e, 'Не удалось сохранить. Попробуйте ещё раз'));
@@ -72,35 +110,40 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
     }
   };
 
+  const modes = (list: [SplitMode, string, string][], value: SplitMode, set: (m: SplitMode) => void) =>
+    list.map(([v, title, sub]) => {
+      const on = value === v;
+      return (
+        <Pressable
+          key={v}
+          onPress={() => (set(v), setDone(false))}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: on }}
+          style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: on ? C.signal : C.line, backgroundColor: on ? C.tint : 'transparent' }}
+        >
+          <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? C.signal : C.soft, alignItems: 'center', justifyContent: 'center' }}>
+            {on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.signal }} />}
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.strong}>{title}</Text>
+            <Text style={s.soft}>{sub}</Text>
+          </View>
+        </Pressable>
+      );
+    });
+
   return (
     <Screen top={<TopBar onBack={onBack} title="Раздельный туннель" />}>
-      <Card>
-        <Eyebrow>Какие приложения идут через VPN</Eyebrow>
-        {MODES.map(([value, title, sub]) => {
-          const on = mode === value;
-          return (
-            <Pressable
-              key={value}
-              onPress={() => (setMode(value), setDone(false))}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              style={{ flexDirection: 'row', gap: 12, alignItems: 'center', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: on ? C.signal : C.line, backgroundColor: on ? C.tint : 'transparent' }}
-            >
-              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? C.signal : C.soft, alignItems: 'center', justifyContent: 'center' }}>
-                {on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.signal }} />}
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={s.strong}>{title}</Text>
-                <Text style={s.soft}>{sub}</Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </Card>
-
-      {mode !== 'off' && (
+      {isAndroid && (
         <Card>
-          <Eyebrow>{mode === 'except' ? 'Без VPN' : 'Через VPN'}</Eyebrow>
+          <Eyebrow>Приложения</Eyebrow>
+          {modes(APP_MODES, mode, setMode)}
+        </Card>
+      )}
+
+      {isAndroid && mode !== 'off' && (
+        <Card>
+          <Eyebrow>{mode === 'except' ? 'Приложения без VPN' : 'Приложения через VPN'}</Eyebrow>
           <Hint>{picked.size ? `Выбрано: ${picked.size}` : 'Отметьте приложения в списке'}</Hint>
           <Input value={q} onChangeText={setQ} placeholder="Поиск приложения" autoCapitalize="none" autoCorrect={false} />
           {apps === null && !error ? (
@@ -137,8 +180,43 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
         </Card>
       )}
 
+      <Card>
+        <Eyebrow>Сайты</Eyebrow>
+        {modes(SITE_MODES, siteMode, setSiteMode)}
+      </Card>
+
+      {siteMode !== 'off' && (
+        <Card>
+          <Eyebrow>{siteMode === 'except' ? 'Сайты без VPN' : 'Сайты через VPN'}</Eyebrow>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                value={siteText}
+                onChangeText={(t) => (setSiteText(t), setSiteError(''))}
+                onSubmitEditing={addSite}
+                placeholder="gosuslugi.ru"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+              />
+            </View>
+            <Btn title="Добавить" kind="ghost" onPress={addSite} />
+          </View>
+          <ErrorText text={siteError} />
+          {sites.map((site) => (
+            <View key={site} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }}>
+              <Text style={[s.strong, { flex: 1 }]} numberOfLines={1}>
+                {site}
+              </Text>
+              <Btn title="Убрать" kind="link" onPress={() => (setSites(sites.filter((x) => x !== site)), setDone(false))} />
+            </View>
+          ))}
+          <Hint>Поддомены тоже учитываются: vk.com включает m.vk.com. Если сайт открывается не так, как задано, переподключитесь.</Hint>
+        </Card>
+      )}
+
       <ErrorText text={error} />
-      {emptyOnly && <Hint>Выберите хотя бы одно приложение, которое пойдёт через VPN.</Hint>}
+      {emptyOnly && <Hint>В режиме «Только выбранные» добавьте хотя бы одно приложение или сайт.</Hint>}
       {done && !dirty ? <Hint>Сохранено. Если VPN был включён, он переподключился с новыми настройками.</Hint> : null}
       <Btn title="Сохранить" busy={busy} disabled={!dirty || emptyOnly} onPress={save} />
       <Hint>Если VPN включён, при сохранении он переподключится на пару секунд.</Hint>

@@ -20,6 +20,7 @@ type Config struct {
 	MTU        int
 	Awg        [][2]string // obfuscation options, lower-case UAPI names (jc, s1, h1, i1...)
 	Peer       Peer
+	Bypass     []netip.Prefix // split tunneling: hosts routed around the tunnel (macOS, Linux)
 }
 
 type Peer struct {

@@ -75,9 +75,12 @@ export function Settings({
         </Card>
       )}
 
-      {isAndroid && (
-        <Option icon="split" title="Раздельный туннель" sub="Выбрать приложения, которые работают без VPN или только через него" onPress={onSplit} />
-      )}
+      <Option
+        icon="split"
+        title="Раздельный туннель"
+        sub={isAndroid ? 'Выбрать приложения и сайты, которые работают без VPN или только через него' : 'Выбрать сайты, которые работают без VPN или только через него'}
+        onPress={onSplit}
+      />
 
       <Card>
         <Eyebrow>Оформление</Eyebrow>

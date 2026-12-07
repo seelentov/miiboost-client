@@ -24,6 +24,8 @@ object Tunnel : AwgTunnelIface {
   private const val KEY_VLESS = "vless"
   private const val KEY_SPLIT_MODE = "split_mode"
   private const val KEY_SPLIT_APPS = "split_apps"
+  private const val KEY_SITES_MODE = "sites_mode"
+  private const val KEY_SITES = "sites"
   private const val NO_HANDSHAKE_MS = 15_000L
   private const val STALE_HANDSHAKE_MS = 200_000L // PersistentKeepalive 25 s re-handshakes every 2 min
   private const val PROBE_EVERY_MS = 15_000L
@@ -76,7 +78,10 @@ object Tunnel : AwgTunnelIface {
   fun up(context: Context, configText: String, vless: String = "") {
     val (mode, picked) = split(context)
     val apps = usableApps(context, picked)
-    val config = Config.parse(BufferedReader(StringReader(withSplit(withoutDeadIpv6(configText), context.packageName, mode, apps))))
+    val (sitesMode, sites) = sites(context)
+    val hosts = if (sitesMode == "off") emptyList() else Sites.resolve(sites)
+    val conf = Sites.apply(withSplit(withoutDeadIpv6(configText), context.packageName, mode, apps), sitesMode, hosts)
+    val config = Config.parse(BufferedReader(StringReader(conf)))
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CONFIG, configText)
     if (vless.isNotEmpty()) prefs.putString(KEY_VLESS, vless)
     prefs.apply()
@@ -205,6 +210,19 @@ object Tunnel : AwgTunnelIface {
    */
   fun usableApps(context: Context, picked: List<String>): List<String> = picked.filter {
     runCatching { context.packageManager.getApplicationInfo(it, 0).uid >= android.os.Process.FIRST_APPLICATION_UID }.getOrDefault(false)
+  }
+
+  /** Split tunneling by site: "off", "except" (these sites bypass the VPN) or "only" (only these use it). */
+  fun sites(context: Context): Pair<String, List<String>> {
+    val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val sites = p.getString(KEY_SITES, "").orEmpty().split(',').filter { it.isNotBlank() }
+    return (p.getString(KEY_SITES_MODE, "off") ?: "off") to sites
+  }
+
+  fun setSites(context: Context, mode: String, sites: List<String>) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+      .putString(KEY_SITES_MODE, mode).putString(KEY_SITES, sites.joinToString(",")).apply()
+    if (state == AwgTunnelIface.State.UP) upFromSaved(context)
   }
 
   /** Saves the choice; a running tunnel is brought up again with it (a second or two without VPN). */

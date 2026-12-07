@@ -49,6 +49,11 @@ func netUp(ifname string, c *Config, ep netip.Addr, undo func(func())) error {
 		return err
 	}
 	undo(func() { run("route", "-q", "-n", "delete", "-inet", ep.String()+"/32") })
+	for _, h := range c.Bypass {
+		if run("route", "-q", "-n", "add", "-inet", h.String(), "-gateway", gw) == nil {
+			undo(func() { run("route", "-q", "-n", "delete", "-inet", h.String()) })
+		}
+	}
 	for _, p := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
 		if err := run("route", "-q", "-n", "add", "-inet", p, "-interface", ifname); err != nil {
 			return err

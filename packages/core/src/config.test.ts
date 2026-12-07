@@ -57,3 +57,12 @@ test('siteKeyFrom accepts a copied site key and nothing else', async () => {
   assert.equal(siteKeyFrom(jwt.slice(0, 20) + '\n' + jwt.slice(20)), jwt);
   for (const bad of ['', 'hello', 'vpn://abc', 'eyJabc', 'eyJa.b', 'https://miiboost.ru/chat']) assert.equal(siteKeyFrom(bad), '');
 });
+
+test('siteFrom takes the host out of what people paste', async () => {
+  const { siteFrom } = await import('./config.ts');
+  assert.equal(siteFrom('https://www.Gosuslugi.ru/path?x=1'), 'gosuslugi.ru');
+  assert.equal(siteFrom('  vk.com:443 '), 'vk.com');
+  assert.equal(siteFrom('online.sberbank.ru.'), 'online.sberbank.ru');
+  assert.equal(siteFrom('госуслуги.рф'), 'госуслуги.рф');
+  for (const bad of ['', 'hello', 'localhost', '10.0.0.1', 'http://', 'a b.com x', '-bad.com']) assert.equal(siteFrom(bad), '', bad);
+});

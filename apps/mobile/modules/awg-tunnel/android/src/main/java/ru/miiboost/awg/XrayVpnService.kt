@@ -50,7 +50,8 @@ class XrayVpnService : VpnService() {
       .also { applySplit(it) }
       .establish() ?: throw IllegalStateException("VPN permission revoked")
     tun = fd
-    Xraybridge.start(forAndroid(config), fd.fd.toLong())
+    val (sitesMode, sites) = Tunnel.sites(this)
+    Xraybridge.start(forAndroid(config, sitesMode, sites), fd.fd.toLong())
   }
 
   /** Same split as the AWG tunnel; the app itself (and Xray's own sockets) always stays outside. */
@@ -112,13 +113,36 @@ class XrayVpnService : VpnService() {
     }
 
     /** The subscription config listens on a local SOCKS port (for OneXray); the app reads the TUN instead. */
-    internal fun forAndroid(config: String): String {
+    internal fun forAndroid(config: String, sitesMode: String = "off", sites: List<String> = emptyList()): String {
       val c = JSONObject(config)
+      withSites(c, sitesMode, sites.mapNotNull { Sites.ascii(it) })
       c.put("inbounds", JSONArray().put(JSONObject()
         .put("tag", "tun").put("protocol", "tun").put("port", 0)
         .put("settings", JSONObject().put("name", "xray0").put("MTU", MTU))
         .put("sniffing", JSONObject().put("enabled", true).put("destOverride", JSONArray().put("http").put("tls").put("quic")).put("routeOnly", true))))
       return c.toString()
+    }
+
+    /** Split tunneling by site on VLESS: Xray routes by the name it sniffs from TLS/HTTP/QUIC. */
+    private fun withSites(c: JSONObject, mode: String, sites: List<String>) {
+      if (mode != "except" && mode != "only" || sites.isEmpty()) return
+      val rules = c.optJSONObject("routing")?.optJSONArray("rules") ?: return
+      val domains = JSONArray().apply { sites.forEach { put("domain:$it") } }
+      val out = JSONArray()
+      for (i in 0 until rules.length()) {
+        val r = rules.getJSONObject(i)
+        if (r.has("balancerTag") && r.has("network")) { // the catch-all rule to the server
+          out.put(JSONObject().put("type", "field").put("domain", domains).apply {
+            if (mode == "except") put("outboundTag", "direct") else put("balancerTag", r.getString("balancerTag"))
+          })
+          if (mode == "only") {
+            r.remove("balancerTag")
+            r.put("outboundTag", "direct")
+          }
+        }
+        out.put(r)
+      }
+      c.getJSONObject("routing").put("rules", out)
     }
   }
 }

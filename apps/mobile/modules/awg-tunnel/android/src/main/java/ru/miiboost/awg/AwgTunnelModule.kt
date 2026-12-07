@@ -113,6 +113,16 @@ class AwgTunnelModule : Module() {
       Tunnel.setSplit(context, mode, apps)
     }
 
+    AsyncFunction("getSites") {
+      val (mode, sites) = Tunnel.sites(context)
+      mapOf("mode" to mode, "sites" to sites)
+    }
+
+    AsyncFunction("setSites") { mode: String, sites: List<String> ->
+      require(mode in setOf("off", "only", "except")) { "bad split mode" }
+      Tunnel.setSites(context, mode, sites)
+    }
+
     // Opens the system VPN settings, where "Always-on VPN" and "Block connections without VPN" live.
     // "permission": the user must allow installs from this app first (settings opened), then tap again;
     // "started": the system installer is open

@@ -29,13 +29,23 @@ export function Welcome({
   const [clipKey, setClipKey] = useState('');
   useEffect(() => {
     if (Platform.OS === 'ios') return;
+    // Android 10+ lets only the focused window read the clipboard, and 'active' comes before the focus:
+    // read a bit later, twice. An empty or denied read keeps a key already found.
     const check = () =>
       Clipboard.getStringAsync()
-        .then((t) => setClipKey(siteKeyFrom(t ?? '')))
+        .then((t) => {
+          const k = siteKeyFrom(t ?? '');
+          if (k) setClipKey(k);
+        })
         .catch(() => {});
-    check();
-    const sub = AppState.addEventListener('change', (st) => st === 'active' && check());
-    return () => sub.remove();
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const soon = () => [300, 1200].forEach((ms) => timers.push(setTimeout(check, ms)));
+    soon();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && soon());
+    return () => {
+      sub.remove();
+      timers.forEach(clearTimeout);
+    };
   }, []);
   const clipBtn = clipKey ? <Btn title="Войти скопированным ключом" onPress={() => run('key', clipKey)} busy={busy} /> : null;
 

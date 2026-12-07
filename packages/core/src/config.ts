@@ -86,3 +86,16 @@ export function siteKeyFrom(text: string): string {
   const k = text.trim().replace(/^bearer\s+/i, '').replace(/\s+/g, '');
   return /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(k) ? k : '';
 }
+
+/** Most sites people add for split tunneling; a longer list only slows down connecting. */
+export const MAX_SITES = 50;
+
+/**
+ * A site as people paste it ("https://www.Gosuslugi.ru/path", "vk.com:443", "госуслуги.рф") → its host name
+ * without "www.", lower case; '' if it is not a site. The native side adds "www." back and punycodes it.
+ */
+export function siteFrom(text: string): string {
+  let h = text.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
+  h = h.split(/[/?#\s]/)[0].replace(/:\d+$/, '').replace(/\.$/, '').replace(/^www\./, '');
+  return /^(?=.{3,253}$)([\p{L}\p{N}]([\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}$/u.test(h) ? h : '';
+}
