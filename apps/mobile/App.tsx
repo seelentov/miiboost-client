@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Connect } from './src/screens/Connect';
 import { Help } from './src/screens/Help';
 import { Settings } from './src/screens/Settings';
+import { SplitTunnel } from './src/screens/SplitTunnel';
 import { Support } from './src/screens/Support';
 import { Welcome } from './src/screens/Welcome';
 import { loadFonts } from './src/fonts';
@@ -15,7 +16,7 @@ import { Account, loadAccount } from './src/session';
 import { Btn, ErrorText, Logo, Screen, TopBar, loadThemePref, useTheme } from './src/ui';
 
 // Two main screens (Connect, Settings) plus Help and Support on top; no router needed for that.
-type View_ = { name: 'connect' } | { name: 'settings' } | { name: 'help'; topic: string; back: View_ } | { name: 'support' };
+type View_ = { name: 'connect' } | { name: 'settings' } | { name: 'split' } | { name: 'help'; topic: string; back: View_ } | { name: 'support' };
 
 export default function App() {
   const { C, dark } = useTheme();
@@ -42,6 +43,7 @@ export default function App() {
 
   const back = useCallback((): boolean => {
     if (view.name === 'help') return setView(view.back), true;
+    if (view.name === 'split') return setView({ name: 'settings' }), true;
     if (view.name !== 'connect') return setView({ name: 'connect' }), true;
     return false;
   }, [view]);
@@ -89,8 +91,19 @@ export default function App() {
         }}
       />
     );
+  } else if (view.name === 'split') {
+    body = <SplitTunnel onBack={back} />;
   } else if (view.name === 'settings') {
-    body = <Settings account={account} onBack={back} onHelp={help} onSupport={() => setView({ name: 'support' })} onLoggedOut={loggedOut} />;
+    body = (
+      <Settings
+        account={account}
+        onBack={back}
+        onHelp={help}
+        onSupport={() => setView({ name: 'support' })}
+        onSplit={() => setView({ name: 'split' })}
+        onLoggedOut={loggedOut}
+      />
+    );
   } else {
     body = <Connect account={account} noTrial={noTrial} onSettings={() => setView({ name: 'settings' })} onHelp={help} onLoggedOut={loggedOut} />;
   }

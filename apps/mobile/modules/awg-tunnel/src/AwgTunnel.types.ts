@@ -13,3 +13,8 @@ export type TunnelStatus = {
   /** 'vless' after the automatic switch to the fallback channel (Android) */
   via?: 'awg' | 'vless';
 };
+
+/** Split tunneling by app: off, only the picked apps use the VPN, or all apps except the picked ones. */
+export type SplitMode = 'off' | 'only' | 'except';
+export type Split = { mode: SplitMode; apps: string[] };
+export type AppInfo = { pkg: string; label: string };

@@ -47,10 +47,28 @@ class XrayVpnService : VpnService() {
       .addAddress("fd66:6d69:6962::2", 126)
       .addRoute("::", 0)
       .addDnsServer("1.1.1.1")
-      .addDisallowedApplication(packageName) // the app (and Xray's own sockets) stay outside, like with AWG
+      .also { applySplit(it) }
       .establish() ?: throw IllegalStateException("VPN permission revoked")
     tun = fd
     Xraybridge.start(forAndroid(config), fd.fd.toLong())
+  }
+
+  /** Same split as the AWG tunnel; the app itself (and Xray's own sockets) always stays outside. */
+  private fun applySplit(b: Builder) {
+    val (mode, apps) = Tunnel.split(this)
+    val others = apps.filter { it != packageName }
+    val only = mode == "only" && others.isNotEmpty()
+    val list = if (only) others else listOf(packageName) + if (mode == "except") others else emptyList()
+    var added = 0
+    for (p in list) {
+      try {
+        if (only) b.addAllowedApplication(p) else b.addDisallowedApplication(p)
+        added++
+      } catch (e: Exception) { // uninstalled since it was picked
+        Log.w(TAG, "split: no package $p")
+      }
+    }
+    if (added == 0) b.addDisallowedApplication(packageName) // every picked app is gone: fall back to all apps via VPN
   }
 
   @Synchronized

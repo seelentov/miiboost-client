@@ -21,6 +21,8 @@ object Tunnel : AwgTunnelIface {
   private const val PREFS = "awg_tunnel"
   private const val KEY_CONFIG = "config"
   private const val KEY_VLESS = "vless"
+  private const val KEY_SPLIT_MODE = "split_mode"
+  private const val KEY_SPLIT_APPS = "split_apps"
   private const val NO_HANDSHAKE_MS = 15_000L
   private const val STALE_HANDSHAKE_MS = 200_000L // PersistentKeepalive 25 s re-handshakes every 2 min
   private const val PROBE_EVERY_MS = 15_000L
@@ -71,7 +73,10 @@ object Tunnel : AwgTunnelIface {
   /** [vless] = the slot's Xray config for the fallback; empty keeps the saved one (the server was unreachable). */
   @Synchronized
   fun up(context: Context, configText: String, vless: String = "") {
-    val config = Config.parse(BufferedReader(StringReader(withOwnAppExcluded(configText, context.packageName))))
+    val (mode, picked) = split(context)
+    // an app uninstalled since it was picked would make Android refuse the whole tunnel
+    val apps = picked.filter { runCatching { context.packageManager.getApplicationInfo(it, 0) }.isSuccess }
+    val config = Config.parse(BufferedReader(StringReader(withSplit(configText, context.packageName, mode, apps))))
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CONFIG, configText)
     if (vless.isNotEmpty()) prefs.putString(KEY_VLESS, vless)
     prefs.apply()
@@ -172,11 +177,31 @@ object Tunnel : AwgTunnelIface {
     }
   }
 
+  /** Split tunneling by app (like AmneziaVPN): "off", "except" (these apps bypass the VPN) or "only" (only these use it). */
+  fun split(context: Context): Pair<String, List<String>> {
+    val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val apps = p.getString(KEY_SPLIT_APPS, "").orEmpty().split(',').filter { it.isNotBlank() }
+    return (p.getString(KEY_SPLIT_MODE, "off") ?: "off") to apps
+  }
+
+  /** Saves the choice; a running tunnel is brought up again with it (a second or two without VPN). */
+  fun setSplit(context: Context, mode: String, apps: List<String>) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+      .putString(KEY_SPLIT_MODE, mode).putString(KEY_SPLIT_APPS, apps.joinToString(",")).apply()
+    if (state == AwgTunnelIface.State.UP) upFromSaved(context)
+  }
+
   /**
-   * The app's own requests (login, subscription, support) bypass the tunnel, so the app can still
-   * reach miiboost.ru and explain the problem when the tunnel is up but gets no handshake.
+   * The app's own requests (login, subscription, support) always bypass the tunnel, so the app can still
+   * reach miiboost.ru and explain the problem when the tunnel is up but gets no handshake. A config that
+   * already names apps (a VIP's own .conf) is left as it is.
    */
-  internal fun withOwnAppExcluded(conf: String, pkg: String): String =
-    if (conf.lines().any { it.trim().startsWith("ExcludedApplications", ignoreCase = true) || it.trim().startsWith("IncludedApplications", ignoreCase = true) }) conf
-    else conf.replaceFirst(Regex("(?im)^\\[Interface\\]\\s*$"), "[Interface]\nExcludedApplications = $pkg")
+  internal fun withSplit(conf: String, pkg: String, mode: String, apps: List<String>): String {
+    if (conf.lines().any { it.trim().startsWith("ExcludedApplications", ignoreCase = true) || it.trim().startsWith("IncludedApplications", ignoreCase = true) }) return conf
+    val others = apps.filter { it != pkg }
+    // "only" leaves our app out simply by not listing it; WireGuard can't take both lists at once
+    val line = if (mode == "only" && others.isNotEmpty()) "IncludedApplications = " + others.joinToString(", ")
+    else "ExcludedApplications = " + (listOf(pkg) + if (mode == "except") others else emptyList()).joinToString(", ")
+    return conf.replaceFirst(Regex("(?im)^\\[Interface\\]\\s*$"), "[Interface]\n" + line)
+  }
 }

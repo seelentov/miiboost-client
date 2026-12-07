@@ -83,6 +83,29 @@ class AwgTunnelModule : Module() {
       mapOf("connected" to up, "rxBytes" to rx, "txBytes" to tx, "lastHandshakeMs" to handshake, "via" to "awg")
     }
 
+    // Apps the user can pick for split tunneling: everything with a launcher icon (phone or TV), but us.
+    AsyncFunction("listApps") {
+      val pm = context.packageManager
+      val apps = mutableMapOf<String, String>()
+      for (cat in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
+        for (ri in pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0)) {
+          val pkg = ri.activityInfo.packageName
+          if (pkg != context.packageName) apps.getOrPut(pkg) { ri.loadLabel(pm).toString() }
+        }
+      }
+      apps.entries.sortedBy { it.value.lowercase() }.map { mapOf("pkg" to it.key, "label" to it.value) }
+    }
+
+    AsyncFunction("getSplit") {
+      val (mode, apps) = Tunnel.split(context)
+      mapOf("mode" to mode, "apps" to apps)
+    }
+
+    AsyncFunction("setSplit") { mode: String, apps: List<String> ->
+      require(mode in setOf("off", "only", "except")) { "bad split mode" }
+      Tunnel.setSplit(context, mode, apps)
+    }
+
     // Opens the system VPN settings, where "Always-on VPN" and "Block connections without VPN" live.
     Function("openVpnSettings") {
       appContext.throwingActivity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))

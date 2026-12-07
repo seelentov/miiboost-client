@@ -12,12 +12,14 @@ export function Settings({
   onBack,
   onHelp,
   onSupport,
+  onSplit,
   onLoggedOut,
 }: {
   account: Account;
   onBack: () => void;
   onHelp: (topic: string) => void;
   onSupport: () => void;
+  onSplit: () => void;
   onLoggedOut: () => void;
 }) {
   const { C, s } = useTheme();
@@ -71,6 +73,10 @@ export function Settings({
           </Hint>
           <Btn title="Открыть настройки VPN" kind="ghost" onPress={() => Tunnel.openVpnSettings()} />
         </Card>
+      )}
+
+      {isAndroid && (
+        <Option icon="split" title="Раздельный туннель" sub="Выбрать приложения, которые работают без VPN или только через него" onPress={onSplit} />
       )}
 
       <Card>
