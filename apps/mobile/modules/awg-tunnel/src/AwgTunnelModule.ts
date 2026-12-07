@@ -17,6 +17,8 @@ declare class AwgTunnelModule extends NativeModule<AwgTunnelModuleEvents> {
   getSplit(): Promise<Split>;
   /** Saves split tunneling; a connected tunnel reconnects with it. */
   setSplit(mode: SplitMode, apps: string[]): Promise<void>;
+  /** Android: downloads the APK and opens the system installer; 'permission' = install permission screen opened instead. */
+  installUpdate(url: string): Promise<'permission' | 'started'>;
 }
 
 export default requireNativeModule<AwgTunnelModule>('AwgTunnel');

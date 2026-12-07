@@ -2,6 +2,8 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- in-app update: the APK from GitHub goes straight to the system installer (no browser, also on TV) -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <!-- split tunneling lists installed apps; launcher queries need no QUERY_ALL_PACKAGES (Android 11+) -->
   <queries>
     <intent>
@@ -33,5 +35,12 @@
       </intent-filter>
     </service>
     <receiver android:name="ru.miiboost.awg.DisconnectReceiver" android:exported="false" />
+    <provider
+      android:name="androidx.core.content.FileProvider"
+      android:authorities="${applicationId}.update"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/miiboost_update_paths" />
+    </provider>
   </application>
 </manifest>

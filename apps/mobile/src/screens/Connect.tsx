@@ -1,7 +1,7 @@
 import { ApiError, Me, userMessage, versionLess } from '@miiboost/core';
 import { useEventListener } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import Tunnel from '../../modules/awg-tunnel';
@@ -47,6 +47,20 @@ export function Connect({
   const [error, setError] = useState('');
   const [me, setMe] = useState<Me | null>(null);
   const [update, setUpdate] = useState<{ url: string; required: boolean } | null>(null);
+  // Android installs the APK itself (no browser, works on TV); elsewhere, or if that fails, the browser
+  const [updating, setUpdating] = useState('');
+  const installUpdate = async () => {
+    if (!update || updating === 'Скачиваем обновление…') return;
+    if (Platform.OS !== 'android') return openUrl(update.url);
+    setUpdating('Скачиваем обновление…');
+    try {
+      const r = await Tunnel.installUpdate(update.url);
+      setUpdating(r === 'permission' ? 'Разрешите установку для Mii Boost и нажмите ещё раз' : '');
+    } catch {
+      setUpdating('');
+      openUrl(update.url);
+    }
+  };
   // the ID and key are the only way support can find the account: ask to save them until the user says it is done
   const [saveNote, setSaveNote] = useState(false);
   useEffect(() => {
@@ -199,7 +213,8 @@ export function Connect({
         <Card style={{ marginTop: 40 }}>
           <Text style={s.h2}>Нужно обновить приложение</Text>
           <Hint>Эта версия больше не работает. Скачайте новую — вход сохранится.</Hint>
-          <Btn title="Скачать обновление" onPress={() => openUrl(update.url)} />
+          <Btn title="Скачать обновление" busy={updating === 'Скачиваем обновление…'} onPress={installUpdate} />
+          {updating ? <Hint>{updating}</Hint> : null}
         </Card>
       </Screen>
     );
@@ -209,10 +224,10 @@ export function Connect({
   return (
     <Screen top={<TopBar right={<IconBtn name="settings" label="Настройки" onPress={onSettings} />} />}>
       {update && (
-        <Pressable onPress={() => openUrl(update.url)} accessibilityRole="button">
+        <Pressable onPress={installUpdate} accessibilityRole="button">
           <Card tint>
             <Text style={s.strong}>Вышла новая версия приложения</Text>
-            <Text style={[s.soft, { color: C.signal }]}>Нажмите, чтобы скачать</Text>
+            <Text style={[s.soft, { color: C.signal }]}>{updating || (Platform.OS === 'android' ? 'Нажмите, чтобы обновить' : 'Нажмите, чтобы скачать')}</Text>
           </Card>
         </Pressable>
       )}

@@ -16,6 +16,11 @@ const Tunnel = {
   forget: () => invoke<void>('tunnel_down'),
   status: () => invoke<TunnelStatus>('tunnel_status'),
   openVpnSettings: () => {},
+  // Android only: the app opens the download link instead
+  listApps: async () => [],
+  installUpdate: async (_url: string): Promise<'permission' | 'started'> => {
+    throw new Error('not on desktop');
+  },
   // events from the Rust tray (apps/desktop/src-tauri/src/lib.rs): onStateChange, onTrayConnect
   addListener: (event: string, fn: (p: any) => void) => {
     const off = listen(event, (e) => fn(e.payload));

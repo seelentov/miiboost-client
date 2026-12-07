@@ -65,8 +65,12 @@ class AwgTunnelModule : Module() {
 
     AsyncFunction("status") {
       if (Tunnel.via == Tunnel.Via.VLESS) {
-        // shortcut: no byte counters on VLESS (would need Xray's stats API), the speed shows 0
-        return@AsyncFunction mapOf("connected" to (Tunnel.state == State.UP), "rxBytes" to 0L, "txBytes" to 0L,
+        // Xray's sockets to the server belong to this app, so the app's own traffic counters are the tunnel's
+        // (plus the app's few API calls). The screen only shows the speed from the deltas.
+        val uid = android.os.Process.myUid()
+        val rx = android.net.TrafficStats.getUidRxBytes(uid).coerceAtLeast(0L)
+        val tx = android.net.TrafficStats.getUidTxBytes(uid).coerceAtLeast(0L)
+        return@AsyncFunction mapOf("connected" to (Tunnel.state == State.UP), "rxBytes" to rx, "txBytes" to tx,
           "lastHandshakeMs" to Tunnel.lastProbeOkMs, "via" to "vless")
       }
       val backend = Tunnel.backend(context)
@@ -86,17 +90,17 @@ class AwgTunnelModule : Module() {
     // Apps the user can pick for split tunneling: everything with a launcher icon (phone or TV), but us.
     AsyncFunction("listApps") {
       val pm = context.packageManager
-      val apps = mutableMapOf<String, String>()
+      val apps = mutableMapOf<String, Map<String, String>>()
       for (cat in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
         for (ri in pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0)) {
           val pkg = ri.activityInfo.packageName
           // shared system uids (Settings and the like run as uid 1000) can't be split per app
           if (pkg != context.packageName && ri.activityInfo.applicationInfo.uid >= android.os.Process.FIRST_APPLICATION_UID) {
-            apps.getOrPut(pkg) { ri.loadLabel(pm).toString() }
+            apps.getOrPut(pkg) { mapOf("pkg" to pkg, "label" to ri.loadLabel(pm).toString(), "icon" to iconUri(ri.activityInfo.applicationInfo.loadIcon(pm))) }
           }
         }
       }
-      apps.entries.sortedBy { it.value.lowercase() }.map { mapOf("pkg" to it.key, "label" to it.value) }
+      apps.values.sortedBy { it["label"]!!.lowercase() }
     }
 
     AsyncFunction("getSplit") {
@@ -110,8 +114,49 @@ class AwgTunnelModule : Module() {
     }
 
     // Opens the system VPN settings, where "Always-on VPN" and "Block connections without VPN" live.
+    // "permission": the user must allow installs from this app first (settings opened), then tap again;
+    // "started": the system installer is open
+    AsyncFunction("installUpdate") { url: String ->
+      require(url.startsWith("https://")) { "bad update url" }
+      val ctx = context
+      if (android.os.Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
+        ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:" + ctx.packageName))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return@AsyncFunction "permission"
+      }
+      val dir = java.io.File(ctx.cacheDir, "update").apply { mkdirs() }
+      val apk = java.io.File(dir, "miiboost.apk")
+      val part = java.io.File(dir, "miiboost.apk.part")
+      val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+      conn.connectTimeout = 20_000
+      conn.readTimeout = 60_000
+      try {
+        if (conn.responseCode != 200) throw IllegalStateException("update download: HTTP ${conn.responseCode}")
+        conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+      } finally {
+        conn.disconnect()
+      }
+      if (!part.renameTo(apk)) throw IllegalStateException("update: can't save the file")
+      val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".update", apk)
+      ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+      "started"
+    }
+
     Function("openVpnSettings") {
       appContext.throwingActivity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
     }
   }
+
+  /** A small PNG data URI of the app icon for the split-tunnel list; "" if it can't be drawn. */
+  private fun iconUri(d: android.graphics.drawable.Drawable): String = runCatching {
+    val size = 64
+    val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    d.setBounds(0, 0, size, size)
+    d.draw(android.graphics.Canvas(bmp))
+    val out = java.io.ByteArrayOutputStream()
+    bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+    bmp.recycle()
+    "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+  }.getOrDefault("")
 }

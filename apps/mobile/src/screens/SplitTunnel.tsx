@@ -1,7 +1,7 @@
 // Split tunneling by app (Android), like AmneziaVPN: all apps, all but the picked ones, or only the picked ones.
 import { userMessage } from '@miiboost/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Text, View } from 'react-native';
 
 import Tunnel, { AppInfo, SplitMode } from '../../modules/awg-tunnel';
 import { Btn, Card, ErrorText, Eyebrow, F, Hint, Input, Pressable, Screen, TopBar, useTheme } from '../ui';
@@ -121,6 +121,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
                   <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? C.signal : C.soft, backgroundColor: on ? C.signal : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                     {on && <Text style={{ color: C.paper, fontFamily: F.semi, fontSize: 14, lineHeight: 16 }}>✓</Text>}
                   </View>
+                  {a.icon ? <Image source={{ uri: a.icon }} style={{ width: 32, height: 32 }} /> : <View style={{ width: 32 }} />}
                   <View style={{ flex: 1 }}>
                     <Text style={s.strong} numberOfLines={1}>
                       {a.label}
