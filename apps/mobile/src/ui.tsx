@@ -364,10 +364,11 @@ export function Btn({
   const textColor = kind === 'primary' ? '#FFFFFF' : kind === 'danger' ? C.bad : kind === 'link' ? C.signal : C.ink;
   return (
     <Pressable
-      onPress={onPress}
-      disabled={off}
+      onPress={() => !busy && onPress()}
+      // busy stays enabled so the TV-remote focus stays on the button
+      disabled={disabled}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!off, busy: !!busy }}
+      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       style={[off && { opacity: 0.5 }, style]}
     >
       {({ pressed }) =>

@@ -230,8 +230,9 @@ export function Connect({
           </Svg>
         )}
         <Pressable
-          onPress={toggle}
-          disabled={busy || (phase === 'off' && !!expired)}
+          onPress={() => !busy && toggle()}
+          // not disabled while busy: a disabled view drops the TV-remote focus
+          disabled={phase === 'off' && !!expired}
           accessibilityRole="button"
           accessibilityLabel={phase === 'off' ? 'Подключить' : 'Отключить'}
           style={({ pressed }) => [pressed && { transform: [{ scale: 0.97 }] }, phase === 'off' && expired && { opacity: 0.5 }]}
