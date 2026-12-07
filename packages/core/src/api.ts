@@ -67,6 +67,10 @@ export interface ApiOptions {
   timeoutMs?: number;
 }
 
+/** The update manifest lives in the client repo (version.json); the site serves the same file at /app/version.
+ * Read directly from GitHub when the site is unreachable, so apps can still update if the site gets blocked. */
+export const VERSION_URL = 'https://raw.githubusercontent.com/seelentov/miiboost-client/main/version.json';
+
 const NETWORK_ERROR = 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз';
 
 export class Api {
@@ -190,7 +194,20 @@ export class Api {
   }
 
   async version(platform: string): Promise<VersionInfo | null> {
-    const all = await this.json<Record<string, VersionInfo>>('/app/version');
+    let all: Record<string, VersionInfo>;
+    try {
+      all = await this.json<Record<string, VersionInfo>>('/app/version');
+    } catch {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+      try {
+        const res = await this.fetch(VERSION_URL, { signal: ctrl.signal });
+        if (!res.ok) return null;
+        all = await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     return all[platform] ?? null;
   }
 }

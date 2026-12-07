@@ -44,3 +44,17 @@ test('a dropped request is repeated once, a support message is not', async () =>
   await assert.rejects(api.supportSend(new FormData()), (e: ApiError) => e.status === 0 && e.message.includes('Network request failed'));
   assert.equal(n, 1);
 });
+
+test('version falls back to the GitHub manifest when the site is down', async () => {
+  const { VERSION_URL } = await import('./api.ts');
+  const seen: string[] = [];
+  const fake = (async (url: string) => {
+    seen.push(url);
+    if (url !== VERSION_URL) throw new TypeError('blocked');
+    return new Response(JSON.stringify({ android: { latest: '9.9.9', min: '0.0.0', url: 'u' } }));
+  }) as unknown as typeof fetch;
+  const api = new Api({ baseUrls: ['https://site'], fetch: fake });
+  assert.equal((await api.version('android'))?.latest, '9.9.9');
+  assert.equal(await api.version('ios'), null);
+  assert.ok(seen.includes('https://site/app/version'));
+});
