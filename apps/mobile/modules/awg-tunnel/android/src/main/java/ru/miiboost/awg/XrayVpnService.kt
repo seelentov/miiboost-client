@@ -55,8 +55,8 @@ class XrayVpnService : VpnService() {
 
   /** Same split as the AWG tunnel; the app itself (and Xray's own sockets) always stays outside. */
   private fun applySplit(b: Builder) {
-    val (mode, apps) = Tunnel.split(this)
-    val others = apps.filter { it != packageName }
+    val (mode, picked) = Tunnel.split(this)
+    val others = Tunnel.usableApps(this, picked).filter { it != packageName }
     val only = mode == "only" && others.isNotEmpty()
     val list = if (only) others else listOf(packageName) + if (mode == "except") others else emptyList()
     var added = 0

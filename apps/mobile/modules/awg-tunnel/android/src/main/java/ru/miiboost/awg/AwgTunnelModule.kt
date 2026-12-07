@@ -90,7 +90,10 @@ class AwgTunnelModule : Module() {
       for (cat in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
         for (ri in pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0)) {
           val pkg = ri.activityInfo.packageName
-          if (pkg != context.packageName) apps.getOrPut(pkg) { ri.loadLabel(pm).toString() }
+          // shared system uids (Settings and the like run as uid 1000) can't be split per app
+          if (pkg != context.packageName && ri.activityInfo.applicationInfo.uid >= android.os.Process.FIRST_APPLICATION_UID) {
+            apps.getOrPut(pkg) { ri.loadLabel(pm).toString() }
+          }
         }
       }
       apps.entries.sortedBy { it.value.lowercase() }.map { mapOf("pkg" to it.key, "label" to it.value) }

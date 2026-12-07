@@ -74,8 +74,7 @@ object Tunnel : AwgTunnelIface {
   @Synchronized
   fun up(context: Context, configText: String, vless: String = "") {
     val (mode, picked) = split(context)
-    // an app uninstalled since it was picked would make Android refuse the whole tunnel
-    val apps = picked.filter { runCatching { context.packageManager.getApplicationInfo(it, 0) }.isSuccess }
+    val apps = usableApps(context, picked)
     val config = Config.parse(BufferedReader(StringReader(withSplit(withoutDeadIpv6(configText), context.packageName, mode, apps))))
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CONFIG, configText)
     if (vless.isNotEmpty()) prefs.putString(KEY_VLESS, vless)
@@ -182,6 +181,14 @@ object Tunnel : AwgTunnelIface {
     val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     val apps = p.getString(KEY_SPLIT_APPS, "").orEmpty().split(',').filter { it.isNotBlank() }
     return (p.getString(KEY_SPLIT_MODE, "off") ?: "off") to apps
+  }
+
+  /**
+   * Picked apps Android accepts per app: still installed, and with their own uid. System apps such as
+   * «Настройки» share uid 1000 (system_server); an "only" list with it kills the tunnel right after it comes up.
+   */
+  fun usableApps(context: Context, picked: List<String>): List<String> = picked.filter {
+    runCatching { context.packageManager.getApplicationInfo(it, 0).uid >= android.os.Process.FIRST_APPLICATION_UID }.getOrDefault(false)
   }
 
   /** Saves the choice; a running tunnel is brought up again with it (a second or two without VPN). */
