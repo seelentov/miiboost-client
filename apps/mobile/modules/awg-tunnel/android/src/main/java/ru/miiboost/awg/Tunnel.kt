@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
  * Android's "Always-on VPN" can bring the tunnel up after a reboot without opening the app.
  */
 object Tunnel : AwgTunnelIface {
+  private const val AWG_SERVICE = "org.amnezia.awg.backend.GoBackend\$VpnService"
   private const val TAG = "Miiboost/Tunnel"
   private const val PREFS = "awg_tunnel"
   private const val KEY_CONFIG = "config"
@@ -80,11 +81,26 @@ object Tunnel : AwgTunnelIface {
     if (vless.isNotEmpty()) prefs.putString(KEY_VLESS, vless)
     prefs.apply()
     if (via == Via.VLESS) XrayVpnService.stop()
+    else if (state == AwgTunnelIface.State.UP) restartGap(context)
     via = Via.AWG
     awgUpAt = System.currentTimeMillis()
     state = backend(context).setState(this, AwgTunnelIface.State.UP, config)
     syncNotification(context.applicationContext)
     startWatchdog(context.applicationContext)
+  }
+
+  /**
+   * GoBackend brings a running tunnel UP again by going DOWN (stopSelf on its VpnService) and reusing that same
+   * service at once; the service's late onDestroy then turns the new tunnel off. Go down and let it die first.
+   */
+  private fun restartGap(context: Context) {
+    state = backend(context).setState(this, AwgTunnelIface.State.DOWN, null)
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+    val until = System.currentTimeMillis() + 3_000
+    @Suppress("DEPRECATION") // still lists the caller's own services
+    while (System.currentTimeMillis() < until &&
+      am.getRunningServices(100).any { it.service.packageName == context.packageName && it.service.className == AWG_SERVICE }
+    ) Thread.sleep(50)
   }
 
   @Synchronized
