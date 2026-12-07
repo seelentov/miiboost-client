@@ -48,3 +48,12 @@ test('userMessage shows our own errors and hides native ones', async () => {
   assert.equal(userMessage(new Error("Call to function 'FileSystemFile.text' has been rejected"), 'fb'), 'fb');
   assert.equal(userMessage('boom', 'fb'), 'fb');
 });
+
+test('siteKeyFrom accepts a copied site key and nothing else', async () => {
+  const { siteKeyFrom } = await import('./config.ts');
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJkYXRhIjp7fX0.sig_-0';
+  assert.equal(siteKeyFrom(`  ${jwt}\n`), jwt);
+  assert.equal(siteKeyFrom(`Bearer ${jwt}`), jwt);
+  assert.equal(siteKeyFrom(jwt.slice(0, 20) + '\n' + jwt.slice(20)), jwt);
+  for (const bad of ['', 'hello', 'vpn://abc', 'eyJabc', 'eyJa.b', 'https://miiboost.ru/chat']) assert.equal(siteKeyFrom(bad), '');
+});

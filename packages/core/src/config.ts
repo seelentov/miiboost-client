@@ -80,3 +80,9 @@ export function normalizeConfig(input: string): string {
 export async function vipKeyHash(conf: string, sha256Hex: (s: string) => Promise<string>): Promise<string> {
   return sha256Hex(configPrivateKey(conf));
 }
+
+/** A site key (JWT) as people copy it: maybe with spaces, line breaks or a "Bearer " prefix; '' if it is not one. */
+export function siteKeyFrom(text: string): string {
+  const k = text.trim().replace(/^bearer\s+/i, '').replace(/\s+/g, '');
+  return /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(k) ? k : '';
+}

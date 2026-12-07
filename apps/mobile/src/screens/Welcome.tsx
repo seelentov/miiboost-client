@@ -1,7 +1,7 @@
-import { userMessage } from '@miiboost/core';
+import { siteKeyFrom, userMessage } from '@miiboost/core';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { BackHandler, Text, View } from 'react-native';
+import { AppState, BackHandler, Platform, Text, View } from 'react-native';
 
 import { pickFile as pickAny } from '../platform';
 import { Account, login } from '../session';
@@ -24,6 +24,20 @@ export function Welcome({
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // the chat tells paid users "copy the key and open the app": offer it right away. iOS shows a paste prompt
+  // on every read, so there it is not read silently
+  const [clipKey, setClipKey] = useState('');
+  useEffect(() => {
+    if (Platform.OS === 'ios') return;
+    const check = () =>
+      Clipboard.getStringAsync()
+        .then((t) => setClipKey(siteKeyFrom(t ?? '')))
+        .catch(() => {});
+    check();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && check());
+    return () => sub.remove();
+  }, []);
+  const clipBtn = clipKey ? <Btn title="Войти скопированным ключом" onPress={() => run('key', clipKey)} busy={busy} /> : null;
 
   const run = async (type: 'new' | 'vip' | 'key', input = '') => {
     setBusy(true);
@@ -111,9 +125,10 @@ export function Welcome({
     return (
       <Screen top={<TopBar onBack={() => go('start')} title="Вход" />}>
         <Text style={s.h1}>Как вы получили доступ?</Text>
-        <Option icon="link" title="Ссылка подключения" sub="Начинается с vpn://" onPress={() => go('link')} />
+        {clipBtn}
+        <Option icon="key" title="Ключ с сайта" sub="Из личного кабинета на miiboost.ru — оплаченные дни сохранятся" onPress={() => go('key')} />
         <Option icon="file" title="Файл .conf" sub="Мы присылали его в Telegram или на почту" onPress={pickFile} />
-        <Option icon="key" title="Ключ с сайта" sub="Если вы подключались через чат на miiboost.ru — подписка перенесётся" onPress={() => go('key')} />
+        <Option icon="link" title="Ссылка подключения" sub="Начинается с vpn://" onPress={() => go('link')} />
         <ErrorText text={error} />
         <Btn title="Где это найти?" kind="link" onPress={() => onHelp('vip')} />
       </Screen>
@@ -130,9 +145,11 @@ export function Welcome({
         <Text style={s.soft}>Одна кнопка — и всё работает. Сервер выбирается автоматически.</Text>
       </View>
       <View style={{ gap: 12 }}>
-        <Btn title="Я здесь впервые" onPress={() => run('new')} busy={busy} />
+        {clipBtn}
+        <Btn title="Я здесь впервые" kind={clipKey ? 'ghost' : 'primary'} onPress={() => run('new')} busy={busy} />
         <Text style={[s.mono, { textAlign: 'center' }]}>1 час — бесплатно, без карты</Text>
         <Btn title="У меня уже есть доступ" kind="ghost" onPress={() => go('access')} />
+        <Text style={[s.mono, { textAlign: 'center' }]}>оплатили подписку или уже подключались</Text>
         <ErrorText text={error} />
         <Btn title="Как это работает?" kind="link" onPress={() => onHelp('start')} />
       </View>
