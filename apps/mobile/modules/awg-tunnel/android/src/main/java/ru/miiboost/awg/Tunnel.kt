@@ -76,7 +76,7 @@ object Tunnel : AwgTunnelIface {
     val (mode, picked) = split(context)
     // an app uninstalled since it was picked would make Android refuse the whole tunnel
     val apps = picked.filter { runCatching { context.packageManager.getApplicationInfo(it, 0) }.isSuccess }
-    val config = Config.parse(BufferedReader(StringReader(withSplit(configText, context.packageName, mode, apps))))
+    val config = Config.parse(BufferedReader(StringReader(withSplit(withoutDeadIpv6(configText), context.packageName, mode, apps))))
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CONFIG, configText)
     if (vless.isNotEmpty()) prefs.putString(KEY_VLESS, vless)
     prefs.apply()
@@ -203,5 +203,21 @@ object Tunnel : AwgTunnelIface {
     val line = if (mode == "only" && others.isNotEmpty()) "IncludedApplications = " + others.joinToString(", ")
     else "ExcludedApplications = " + (listOf(pkg) + if (mode == "except") others else emptyList()).joinToString(", ")
     return conf.replaceFirst(Regex("(?im)^\\[Interface\\]\\s*$"), "[Interface]\n" + line)
+  }
+
+  /**
+   * Our configs route ::/0 into the tunnel but give it no IPv6 address, so IPv6 packets die inside and apps
+   * wait for a timeout. Without the v6 routes Android blocks IPv6 for a full-tunnel VPN instead: connects fail
+   * at once and apps fall back to IPv4, with nothing leaking past the tunnel.
+   */
+  internal fun withoutDeadIpv6(conf: String): String {
+    val hasV6Address = conf.lines().any { it.trim().startsWith("Address", ignoreCase = true) && it.contains(':') }
+    if (hasV6Address) return conf
+    return conf.lines().joinToString("\n") { line ->
+      val eq = line.indexOf('=')
+      if (eq < 0 || !line.substring(0, eq).trim().equals("AllowedIPs", ignoreCase = true)) return@joinToString line
+      val v4 = line.substring(eq + 1).split(',').map { it.trim() }.filter { it.isNotEmpty() && !it.contains(':') }
+      if (v4.isEmpty()) line else "AllowedIPs = " + v4.joinToString(", ")
+    }
   }
 }
