@@ -2,7 +2,7 @@
   "expo": {
     "name": "Mii Boost",
     "slug": "miiboost",
-    "version": "0.4.6",
+    "version": "0.4.7",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "ru.miiboost.client",
-      "versionCode": 12,
+      "versionCode": 13,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
