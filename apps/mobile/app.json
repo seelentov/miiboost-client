@@ -54,7 +54,8 @@
         }
       ],
       "./plugins/withReleaseSigning",
-      "./plugins/withCompressedNativeLibs"
+      "./plugins/withCompressedNativeLibs",
+      "./plugins/withTvLauncher"
     ]
   }
 }

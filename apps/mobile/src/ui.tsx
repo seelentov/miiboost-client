@@ -8,7 +8,8 @@ import {
   Easing,
   Image,
   KeyboardAvoidingView,
-  Pressable,
+  Pressable as RNPressable,
+  PressableProps,
   ScrollView,
   StyleProp,
   StyleSheet,
@@ -430,6 +431,23 @@ export function Option({ icon, title, sub, onPress }: { icon: keyof typeof ICONS
         </View>
       )}
     </Pressable>
+  );
+}
+
+/** RN Pressable plus a visible focus ring: a TV remote or keyboard moves focus, and RN draws nothing for it. */
+export function Pressable({ style, onFocus, onBlur, ...p }: PressableProps) {
+  const { C } = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <RNPressable
+      {...p}
+      onFocus={(e) => (setFocused(true), onFocus?.(e))}
+      onBlur={(e) => (setFocused(false), onBlur?.(e))}
+      style={(st) => [
+        typeof style === 'function' ? style(st) : style,
+        focused && { outlineColor: C.signal, outlineWidth: 3, outlineOffset: 2, outlineStyle: 'solid' },
+      ]}
+    />
   );
 }
 

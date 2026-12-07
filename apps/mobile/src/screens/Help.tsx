@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Image, ImageSourcePropType, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Image, ImageSourcePropType, Text, useWindowDimensions, View } from 'react-native';
 
 import { isAndroid } from '../platform';
-import { Btn, Card, Hint, Icon, Screen, TopBar, useTheme } from '../ui';
+import { Pressable, Btn, Card, Hint, Icon, Screen, TopBar, useTheme } from '../ui';
 
 type Topic = { id: string; title: string; steps: { text: string; image?: ImageSourcePropType; aspect?: number }[] };
 

@@ -1,7 +1,7 @@
 import { userMessage } from '@miiboost/core';
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Text, View } from 'react-native';
 
 import { pickFile as pickAny } from '../platform';
 import { Account, login } from '../session';
@@ -53,6 +53,13 @@ export function Welcome({
     setText('');
     setError('');
   };
+
+  // hardware / TV remote Back walks the steps back instead of closing the app
+  useEffect(() => {
+    if (mode === 'start') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (go(mode === 'access' ? 'start' : 'access'), true));
+    return () => sub.remove();
+  }, [mode]);
 
   const paste = (
     title: string,

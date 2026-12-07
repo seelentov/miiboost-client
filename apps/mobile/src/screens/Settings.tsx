@@ -1,11 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import Tunnel from '../../modules/awg-tunnel';
 import { appVersion, confirmAsk, isAndroid } from '../platform';
 import { Account, logout } from '../session';
-import { Btn, Card, Eyebrow, F, Hint, Option, Screen, ThemePref, TopBar, setThemePref, useTheme, useThemePref } from '../ui';
+import { Pressable, Btn, Card, Eyebrow, F, Hint, Option, Screen, ThemePref, TopBar, setThemePref, useTheme, useThemePref } from '../ui';
 
 export function Settings({
   account,

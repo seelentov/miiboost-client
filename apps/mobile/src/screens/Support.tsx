@@ -1,10 +1,10 @@
 import { SupportTicket, userMessage } from '@miiboost/core';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Text, View } from 'react-native';
 
 import { Picked, openUrl, pickFile } from '../platform';
 import { api, deviceId, deviceLabel } from '../session';
-import { Cut, ErrorText, Eyebrow, Hint, Icon, IconBtn, Input, Screen, TopBar, useTheme } from '../ui';
+import { Pressable, Cut, ErrorText, Eyebrow, Hint, Icon, IconBtn, Input, Screen, TopBar, useTheme } from '../ui';
 
 
 export function Support({ onBack }: { onBack: () => void }) {

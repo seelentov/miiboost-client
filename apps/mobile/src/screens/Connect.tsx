@@ -1,13 +1,13 @@
 import { ApiError, Me, userMessage, versionLess } from '@miiboost/core';
 import { useEventListener } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import Tunnel from '../../modules/awg-tunnel';
 import { appVersion, canPay, openUrl, platformName, store, tcpPing } from '../platform';
 import { Account, BASE_URLS, PAY_URL, api, connect } from '../session';
-import { Btn, Card, Cut, ErrorText, Eyebrow, F, Hint, Icon, IconBtn, Screen, TopBar, useTheme } from '../ui';
+import { Pressable, Btn, Card, Cut, ErrorText, Eyebrow, F, Hint, Icon, IconBtn, Screen, TopBar, useTheme } from '../ui';
 
 type Phase = 'off' | 'connecting' | 'on' | 'stuck';
 
