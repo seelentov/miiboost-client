@@ -92,15 +92,18 @@ export async function connect(account: Account): Promise<void> {
     throw new Error('Разрешите приложению подключение: без этого защищённый канал не включится');
   }
   let config: string;
+  let vless = ''; // empty: the tunnel keeps the fallback config it saved last time
   try {
     const srv = await api.bestServer();
     config = await api.config(srv.id, account.slot, await deviceId());
     await saveConfig(account, config);
+    // fetched now, while the site is reachable: under a whitelist only the VLESS entries get through
+    vless = (await api.vlessConfig(srv.id, account.slot, await deviceId()).catch(() => null)) ?? '';
   } catch (e) {
     const cached = await cachedConfig(account);
     // offline or our own config is "online" (e.g. reconnecting): the saved config is still ours
     if (!cached || !(e instanceof ApiError) || (e.status !== 0 && e.status !== 409)) throw e;
     config = cached;
   }
-  await Tunnel.connect(config);
+  await Tunnel.connect(config, vless);
 }

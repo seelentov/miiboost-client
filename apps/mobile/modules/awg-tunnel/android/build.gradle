@@ -20,6 +20,8 @@ android {
 dependencies {
   // built by scripts/build-awg-android.sh from amneziawg-android (Apache-2.0); .so files are in src/main/jniLibs
   implementation files('libs/amneziawg-tunnel.jar')
+  // built by scripts/build-xray-android.sh (Xray-core, MPL-2.0); libgojni.so is in src/main/jniLibs
+  implementation files('libs/xraybridge.jar')
   implementation 'androidx.annotation:annotation:1.7.1'
   implementation 'androidx.collection:collection:1.4.0'
   implementation 'androidx.core:core:1.13.1' // NotificationCompat

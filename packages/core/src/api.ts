@@ -144,6 +144,12 @@ export class Api {
     return this.json<BestServer>('/api/chat/best-server');
   }
 
+  /** Xray JSON for the VLESS fallback of the same slot (used when AWG gets no handshake); null if the server has it off. */
+  async vlessConfig(serverId: number, slot: number, deviceId: string): Promise<string | null> {
+    const res = await this.request(`/api/app/tunnel/${serverId}?slot=${slot}&device_id=${encodeURIComponent(deviceId)}&fmt=vless`);
+    return res.ok ? res.text() : null;
+  }
+
   /** The device's config on a server. 409 = this config is online on another device right now
    * (the server lets the device that holds the slot through: the online peer is its own old tunnel). */
   async config(serverId: number, slot: number, deviceId: string): Promise<string> {

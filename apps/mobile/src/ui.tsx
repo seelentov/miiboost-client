@@ -76,9 +76,13 @@ export const F = {
 function makeStyles(C: Palette) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: C.mist },
-    body: { padding: 20, gap: 14, flexGrow: 1 },
+    // centered column: landscape TV/tablet would otherwise stretch the phone layout
+    body: { padding: 20, gap: 14, flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
     topbar: {
       flexDirection: 'row',
+      width: '100%',
+      maxWidth: 560,
+      alignSelf: 'center',
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 16,

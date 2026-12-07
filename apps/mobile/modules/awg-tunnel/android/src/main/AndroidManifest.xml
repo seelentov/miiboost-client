@@ -8,6 +8,15 @@
       android:name="org.amnezia.awg.backend.GoBackend$VpnService"
       android:permission="android.permission.BIND_VPN_SERVICE"
       android:exported="false">
+      <intent-filter android:priority="10">
+        <action android:name="android.net.VpnService" />
+      </intent-filter>
+    </service>
+    <!-- the VLESS fallback; listed after AWG's service, which Always-on VPN starts -->
+    <service
+      android:name="ru.miiboost.awg.XrayVpnService"
+      android:permission="android.permission.BIND_VPN_SERVICE"
+      android:exported="false">
       <intent-filter>
         <action android:name="android.net.VpnService" />
       </intent-filter>

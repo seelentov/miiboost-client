@@ -10,7 +10,8 @@ export * from './src/AwgTunnel.types';
 const Tunnel = {
   /** macOS installs the helper here on the first connect (asks for the admin password once). */
   prepare: () => invoke<boolean>('tunnel_prepare'),
-  connect: (config: string) => invoke<void>('tunnel_up', { config }),
+  // shortcut: no VLESS fallback on desktop yet (the helper runs AWG only), the vless config is ignored
+  connect: (config: string, _vless?: string) => invoke<void>('tunnel_up', { config }),
   disconnect: () => invoke<void>('tunnel_down'),
   forget: () => invoke<void>('tunnel_down'),
   status: () => invoke<TunnelStatus>('tunnel_status'),

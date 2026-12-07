@@ -63,9 +63,11 @@ export function Connect({
   // true from the tap until connect() returns: the tunnel isn't up yet while we ask for permissions
   // and fetch the config, and the 2 s poll must not show "Отключено" in between
   const pending = useRef(false);
+  const [via, setVia] = useState<'awg' | 'vless' | undefined>();
 
   const refreshStatus = useCallback(async () => {
     const st = await Tunnel.status();
+    setVia(st.via);
     if (!st.connected) {
       last.current = null;
       setStats(null);
@@ -186,7 +188,7 @@ export function Connect({
     off: { color: C.signal, label: 'Отключено', hint: 'Нажмите, чтобы подключиться', eyebrow: undefined },
     connecting: { color: C.warn, label: 'Подключаемся…', hint: 'Обычно это занимает пару секунд', eyebrow: 'warn' as const },
     stuck: { color: C.warn, label: 'Нет связи с сервером', hint: 'Проверьте интернет. Если не поможет — отключитесь и подключитесь снова', eyebrow: 'warn' as const },
-    on: { color: C.ok, label: 'Подключено', hint: 'Защищено', eyebrow: 'ok' as const },
+    on: { color: C.ok, label: 'Подключено', hint: via === 'vless' ? 'Защищено · резервный канал' : 'Защищено', eyebrow: 'ok' as const },
   }[phase];
   const expired = me?.expired && me.expires_at && new Date(me.expires_at).getFullYear() < 2900;
   const endless = me && (me.endless || new Date(me.expires_at).getFullYear() > 2900);

@@ -50,8 +50,8 @@ class AwgTunnelModule : Module() {
       }
     }
 
-    AsyncFunction("connect") { config: String ->
-      Tunnel.up(context, config)
+    AsyncFunction("connect") { config: String, vless: String? ->
+      Tunnel.up(context, config, vless ?: "")
     }
 
     AsyncFunction("disconnect") {
@@ -64,6 +64,11 @@ class AwgTunnelModule : Module() {
     }
 
     AsyncFunction("status") {
+      if (Tunnel.via == Tunnel.Via.VLESS) {
+        // shortcut: no byte counters on VLESS (would need Xray's stats API), the speed shows 0
+        return@AsyncFunction mapOf("connected" to (Tunnel.state == State.UP), "rxBytes" to 0L, "txBytes" to 0L,
+          "lastHandshakeMs" to Tunnel.lastProbeOkMs, "via" to "vless")
+      }
       val backend = Tunnel.backend(context)
       val up = backend.getState(Tunnel) == State.UP
       var rx = 0L
@@ -73,9 +78,9 @@ class AwgTunnelModule : Module() {
         val stats = backend.getStatistics(Tunnel)
         rx = stats.totalRx()
         tx = stats.totalTx()
-        handshake = stats.peers().maxOfOrNull { stats.peer(it)?.latestHandshakeEpochMillis() ?: 0L } ?: 0L
+        handshake = Tunnel.awgHandshakeMs(context)
       }
-      mapOf("connected" to up, "rxBytes" to rx, "txBytes" to tx, "lastHandshakeMs" to handshake)
+      mapOf("connected" to up, "rxBytes" to rx, "txBytes" to tx, "lastHandshakeMs" to handshake, "via" to "awg")
     }
 
     // Opens the system VPN settings, where "Always-on VPN" and "Block connections without VPN" live.
