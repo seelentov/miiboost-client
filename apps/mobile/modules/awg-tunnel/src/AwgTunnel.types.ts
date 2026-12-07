@@ -1,5 +1,7 @@
 export type AwgTunnelModuleEvents = {
   onStateChange: (params: { connected: boolean }) => void;
+  /** desktop only: "Подключить" in the tray menu */
+  onTrayConnect: () => void;
 };
 
 export type TunnelStatus = {

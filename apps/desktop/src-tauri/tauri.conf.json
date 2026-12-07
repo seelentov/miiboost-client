@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Mii Boost",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "identifier": "ru.miiboost.desktop",
   "build": {
     "frontendDist": "../web"
@@ -39,13 +39,13 @@
     },
     "linux": {
       "deb": {
-        "depends": ["iproute2"],
+        "depends": ["iproute2", "libayatana-appindicator3-1"],
         "files": { "/usr/lib/systemd/system/miiboost-helper.service": "linux/miiboost-helper.service" },
         "postInstallScript": "linux/postinst.sh",
         "preRemoveScript": "linux/prerm.sh"
       },
       "rpm": {
-        "depends": ["iproute"],
+        "depends": ["iproute", "libayatana-appindicator-gtk3"],
         "files": { "/usr/lib/systemd/system/miiboost-helper.service": "linux/miiboost-helper.service" },
         "postInstallScript": "linux/postinst.sh",
         "preRemoveScript": "linux/prerm.sh"

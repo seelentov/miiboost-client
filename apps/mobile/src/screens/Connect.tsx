@@ -108,6 +108,7 @@ export function Connect({
   }, [refreshStatus, refreshMe]);
 
   useEventListener(Tunnel, 'onStateChange', () => refreshStatus());
+  useEventListener(Tunnel, 'onTrayConnect', () => phase === 'off' && !busy && toggle());
 
   // session timer: the start is stored so it survives an app restart while the tunnel stays up
   useEffect(() => {

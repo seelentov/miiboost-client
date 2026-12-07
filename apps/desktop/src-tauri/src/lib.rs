@@ -5,6 +5,11 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Emitter, Manager};
 
 #[cfg(windows)]
 const PIPE: &str = r"\\.\pipe\MiiBoostHelper";
@@ -143,12 +148,92 @@ async fn ping(host: String) -> Result<u64, String> {
     .map_err(|e| e.to_string())?
 }
 
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Tray: status, connect/disconnect, open, quit. Closing the window only hides it (the tunnel lives in
+/// the helper anyway); "Выход" quits the app and leaves the tunnel as it is, like closing did before.
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let status = MenuItem::with_id(app, "status", "Отключено", false, None::<&str>)?;
+    let toggle = MenuItem::with_id(app, "toggle", "Подключить", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Открыть Mii Boost", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&status, &toggle, &PredefinedMenuItem::separator(app)?, &open, &quit])?;
+    let connected = Arc::new(AtomicBool::new(false));
+    let on = connected.clone();
+    let tray = TrayIconBuilder::with_id("main")
+        .icon(app.default_window_icon().cloned().expect("bundle icon"))
+        .tooltip("Mii Boost")
+        .menu(&menu)
+        // macOS: the menu on click, like other menu bar apps; Windows: left click opens the window, right the menu
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
+        .on_menu_event(move |app, e| match e.id().as_ref() {
+            "toggle" if on.load(Ordering::Relaxed) => {
+                tauri::async_runtime::spawn(helper_async(json!({"cmd": "down"})));
+            }
+            // the config comes from the API on the JS side: Connect runs the same flow as its button
+            "toggle" => {
+                let _ = app.emit("onTrayConnect", ());
+            }
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                if !cfg!(target_os = "macos") {
+                    show_main(tray.app_handle());
+                }
+            }
+        })
+        .build(app)?;
+    // own poll, not the webview's: a hidden webview throttles its timers
+    let handle = app.handle().clone();
+    std::thread::spawn(move || {
+        let mut last = None;
+        loop {
+            let c = helper(json!({"cmd": "status"})).ok().and_then(|v| v["connected"].as_bool()).unwrap_or(false);
+            if last != Some(c) {
+                last = Some(c);
+                connected.store(c, Ordering::Relaxed);
+                let _ = status.set_text(if c { "Подключено" } else { "Отключено" });
+                let _ = toggle.set_text(if c { "Отключить" } else { "Подключить" });
+                let _ = tray.set_tooltip(Some(if c { "Mii Boost — подключено" } else { "Mii Boost — отключено" }));
+                let _ = handle.emit("onStateChange", json!({"connected": c}));
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // a second launch (desktop shortcut while hidden in the tray) brings the running window back
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![device_info, tunnel_prepare, tunnel_up, tunnel_down, tunnel_status, ping])
-        .run(tauri::generate_context!())
-        .expect("error while running Mii Boost");
+        .setup(|app| Ok(setup_tray(app)?))
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while running Mii Boost")
+        .run(|_app, _e| {
+            // macOS: a click on the Dock icon brings the hidden window back
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _e {
+                show_main(_app);
+            }
+        });
 }
