@@ -24,7 +24,7 @@ func applySites(c *Config, mode string, sites []string) {
 	}
 	hosts := resolveSites(sites)
 	if len(hosts) == 0 {
-		log.Printf("sites: none resolved, full tunnel")
+		log.Printf("sites: nothing resolved, full tunnel")
 		return
 	}
 	if mode == "only" {
@@ -39,7 +39,7 @@ func applySites(c *Config, mode string, sites []string) {
 	c.Bypass = hosts // netUp routes them via the gateway, like the endpoint
 }
 
-// resolveSites returns the IPv4 addresses of the sites and their www. names, as /32s.
+// resolveSites returns the IPv4 addresses of the sites and their www. names as /32s, and IPv4 entries as they are.
 func resolveSites(sites []string) []netip.Prefix {
 	if len(sites) > maxSites {
 		sites = sites[:maxSites]
@@ -48,8 +48,16 @@ func resolveSites(sites []string) []netip.Prefix {
 	defer cancel()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	seen := map[netip.Addr]bool{}
+	seen := map[netip.Prefix]bool{}
 	for _, s := range sites {
+		if p, err := netip.ParsePrefix(s); err == nil && p.Addr().Is4() {
+			seen[p.Masked()] = true
+			continue
+		}
+		if a, err := netip.ParseAddr(s); err == nil && a.Is4() {
+			seen[netip.PrefixFrom(a, 32)] = true
+			continue
+		}
 		host, err := idna.Lookup.ToASCII(s)
 		if err != nil {
 			log.Printf("sites: bad name %q", s)
@@ -62,7 +70,7 @@ func resolveSites(sites []string) []netip.Prefix {
 				ips, _ := net.DefaultResolver.LookupNetIP(ctx, "ip4", h)
 				mu.Lock()
 				for _, ip := range ips {
-					seen[ip.Unmap()] = true
+					seen[netip.PrefixFrom(ip.Unmap(), 32)] = true
 				}
 				mu.Unlock()
 			}()
@@ -70,8 +78,8 @@ func resolveSites(sites []string) []netip.Prefix {
 	}
 	wg.Wait()
 	out := make([]netip.Prefix, 0, len(seen))
-	for a := range seen {
-		out = append(out, netip.PrefixFrom(a, 32))
+	for p := range seen {
+		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Addr().Less(out[j].Addr()) })
 	return out

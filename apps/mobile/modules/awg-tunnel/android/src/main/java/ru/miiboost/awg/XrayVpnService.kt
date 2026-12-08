@@ -115,7 +115,7 @@ class XrayVpnService : VpnService() {
     /** The subscription config listens on a local SOCKS port (for OneXray); the app reads the TUN instead. */
     internal fun forAndroid(config: String, sitesMode: String = "off", sites: List<String> = emptyList()): String {
       val c = JSONObject(config)
-      withSites(c, sitesMode, sites.mapNotNull { Sites.ascii(it) })
+      withSites(c, sitesMode, sites)
       c.put("inbounds", JSONArray().put(JSONObject()
         .put("tag", "tun").put("protocol", "tun").put("port", 0)
         .put("settings", JSONObject().put("name", "xray0").put("MTU", MTU))
@@ -123,16 +123,19 @@ class XrayVpnService : VpnService() {
       return c.toString()
     }
 
-    /** Split tunneling by site on VLESS: Xray routes by the name it sniffs from TLS/HTTP/QUIC. */
+    /** Split tunneling by site on VLESS: Xray routes names by what it sniffs from TLS/HTTP/QUIC, IPv4 entries by address. */
     private fun withSites(c: JSONObject, mode: String, sites: List<String>) {
       if (mode != "except" && mode != "only" || sites.isEmpty()) return
       val rules = c.optJSONObject("routing")?.optJSONArray("rules") ?: return
-      val domains = JSONArray().apply { sites.forEach { put("domain:$it") } }
+      val domains = JSONArray().apply { sites.filterNot { Sites.isIp(it) }.mapNotNull { Sites.ascii(it) }.forEach { put("domain:$it") } }
+      val ips = JSONArray().apply { sites.filter { Sites.isIp(it) }.forEach { put(it.trim()) } }
+      // one rule per matcher: inside one Xray rule "domain" and "ip" must both match
+      val matchers = listOf("domain" to domains, "ip" to ips).filter { it.second.length() > 0 }
       val out = JSONArray()
       for (i in 0 until rules.length()) {
         val r = rules.getJSONObject(i)
         if (r.has("balancerTag") && r.has("network")) { // the catch-all rule to the server
-          out.put(JSONObject().put("type", "field").put("domain", domains).apply {
+          for ((field, list) in matchers) out.put(JSONObject().put("type", "field").put(field, list).apply {
             if (mode == "except") put("outboundTag", "direct") else put("balancerTag", r.getString("balancerTag"))
           })
           if (mode == "only") {

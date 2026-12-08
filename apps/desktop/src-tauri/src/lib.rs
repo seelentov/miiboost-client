@@ -169,7 +169,12 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let connected = Arc::new(AtomicBool::new(false));
     let on = connected.clone();
     let tray = TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().cloned().expect("bundle icon"))
+        // macOS: a black template glyph the menu bar recolors for light/dark; elsewhere the blue mark without the square
+        .icon_templated(tauri::image::Image::from_bytes(if cfg!(target_os = "macos") {
+            include_bytes!("../icons/tray-template.png").as_slice()
+        } else {
+            include_bytes!("../icons/tray.png").as_slice()
+        })?)
         .tooltip("Mii Boost")
         .menu(&menu)
         // macOS: the menu on click, like other menu bar apps; Windows: left click opens the window, right the menu

@@ -9,7 +9,7 @@ import { Btn, Card, ErrorText, Eyebrow, F, Hint, Input, Pressable, Screen, TopBa
 
 const APP_MODES: [SplitMode, string, string][] = [
   ['off', 'Все приложения через VPN', 'Как обычно'],
-  ['except', 'Все, кроме выбранных', 'Выбранные приложения работают без VPN, например банки или Госуслуги'],
+  ['except', 'Все, кроме выбранных', 'Выбранные приложения работают без VPN, например банки'],
   ['only', 'Только выбранные', 'Через VPN идут только отмеченные приложения, остальные — напрямую'],
 ];
 const SITE_MODES: [SplitMode, string, string][] = [
@@ -32,6 +32,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const onSites = sites.filter((x) => !off.has(x));
   const [siteText, setSiteText] = useState('');
   const [siteError, setSiteError] = useState('');
+  const [siteQ, setSiteQ] = useState('');
   const saved = useRef({ mode: 'off' as SplitMode, apps: '', siteMode: 'off' as SplitMode, sites: '' });
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,6 +66,11 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
     return t ? list.filter((a) => a.label.toLowerCase().includes(t) || a.pkg.includes(t)) : list;
   }, [apps, q]);
 
+  const shownSites = useMemo(() => {
+    const t = siteQ.trim().toLowerCase();
+    return t ? sites.filter((x) => x.includes(t)) : sites;
+  }, [sites, siteQ]);
+
   const appsDirty = mode !== saved.current.mode || (mode !== 'off' && key(picked) !== saved.current.apps);
   const sitesDirty = siteMode !== saved.current.siteMode || (siteMode !== 'off' && key(onSites) !== saved.current.sites);
   const dirty = appsDirty || sitesDirty;
@@ -83,7 +89,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const addSite = () => {
     if (!siteText.trim()) return;
     const site = siteFrom(siteText);
-    if (!site) return setSiteError('Не похоже на адрес сайта. Пример: gosuslugi.ru');
+    if (!site) return setSiteError('Не похоже на сайт или IP. Пример: wikipedia.org или 203.0.113.5');
     if (!sites.includes(site) && onSites.length >= MAX_SITES) return setSiteError(`Можно добавить до ${MAX_SITES} сайтов`);
     setSiteError('');
     setSiteText('');
@@ -202,14 +208,16 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
             value={siteText}
             onChangeText={(t) => (setSiteText(t), setSiteError(''))}
             onSubmitEditing={addSite}
-            placeholder="gosuslugi.ru"
+            placeholder="wikipedia.org или 203.0.113.5"
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
           />
           <Btn title="Добавить сайт" kind="ghost" onPress={addSite} />
           <ErrorText text={siteError} />
-          {sites.map((site) => {
+          {sites.length > 0 && <Input value={siteQ} onChangeText={setSiteQ} placeholder="Поиск по списку" autoCapitalize="none" autoCorrect={false} />}
+          {siteQ.trim() !== '' && shownSites.length === 0 && <Hint>Ничего не найдено</Hint>}
+          {shownSites.map((site) => {
             const on = !off.has(site);
             return (
               <Pressable
@@ -238,7 +246,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
             );
           })}
           {off.size > 0 && <Hint>Сайты без галочки не используются и пропадут из списка при следующем открытии.</Hint>}
-          <Hint>Поддомены тоже учитываются: vk.com включает m.vk.com. Если сайт открывается не так, как задано, переподключитесь.</Hint>
+          <Hint>Поддомены тоже учитываются: vk.com включает m.vk.com. Можно указать IP-адрес (203.0.113.5) или сеть (203.0.113.0/24). Если сайт открывается не так, как задано, переподключитесь.</Hint>
         </Card>
       )}
 

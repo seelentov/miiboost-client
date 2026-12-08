@@ -91,10 +91,18 @@ export function siteKeyFrom(text: string): string {
 export const MAX_SITES = 50;
 
 /**
- * A site as people paste it ("https://www.Gosuslugi.ru/path", "vk.com:443", "госуслуги.рф") → its host name
- * without "www.", lower case; '' if it is not a site. The native side adds "www." back and punycodes it.
+ * A site as people paste it ("https://www.Wikipedia.org/path", "vk.com:443", "пример.рф") → its host name
+ * without "www.", lower case; an IPv4 address or network ("203.0.113.5", "203.0.113.0/24") as it is;
+ * '' if it is neither. The native side adds "www." back and punycodes names.
  */
 export function siteFrom(text: string): string {
+  const ip = text.trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/);
+  if (ip) {
+    const o = ip.slice(1, 5).map(Number);
+    const bits = ip[5] === undefined ? 32 : Number(ip[5]);
+    // wider than /8 would take most of the internet out of (or into) the tunnel by a typo
+    return o.every((x) => x <= 255) && bits >= 8 && bits <= 32 ? o.join('.') + (bits < 32 ? '/' + bits : '') : '';
+  }
   let h = text.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '');
   h = h.split(/[/?#\s]/)[0].replace(/:\d+$/, '').replace(/\.$/, '').replace(/^www\./, '');
   return /^(?=.{3,253}$)([\p{L}\p{N}]([\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}$/u.test(h) ? h : '';

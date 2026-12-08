@@ -64,5 +64,8 @@ test('siteFrom takes the host out of what people paste', async () => {
   assert.equal(siteFrom('  vk.com:443 '), 'vk.com');
   assert.equal(siteFrom('online.sberbank.ru.'), 'online.sberbank.ru');
   assert.equal(siteFrom('госуслуги.рф'), 'госуслуги.рф');
-  for (const bad of ['', 'hello', 'localhost', '10.0.0.1', 'http://', 'a b.com x', '-bad.com']) assert.equal(siteFrom(bad), '', bad);
+  assert.equal(siteFrom(' 203.0.113.5 '), '203.0.113.5');
+  assert.equal(siteFrom('203.0.113.0/24'), '203.0.113.0/24');
+  assert.equal(siteFrom('203.0.113.5/32'), '203.0.113.5');
+  for (const bad of ['', 'hello', 'localhost', 'http://', 'a b.com x', '-bad.com', '256.1.1.1', '1.2.3.4/7', '1.2.3.4/33', '1.2.3']) assert.equal(siteFrom(bad), '', bad);
 });
