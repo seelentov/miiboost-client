@@ -12,7 +12,7 @@ import { Support } from './src/screens/Support';
 import { Welcome } from './src/screens/Welcome';
 import { loadFonts } from './src/fonts';
 import { ready } from './src/platform';
-import { Account, loadAccount } from './src/session';
+import { Account, loadAccount, reportCrash } from './src/session';
 import { Btn, ErrorText, Logo, Screen, TopBar, loadThemePref, useTheme } from './src/ui';
 
 // Two main screens (Connect, Settings) plus Help and Support on top; no router needed for that.
@@ -32,6 +32,7 @@ export default function App() {
       await ready;
       const [a] = await Promise.all([loadAccount(), loadFonts().catch(() => {}), loadThemePref()]);
       setAccount(a);
+      reportCrash().catch(() => {}); // after login: the ticket is tied to the account
     } catch (e: any) {
       setBootError(userMessage(e, 'Нет связи с сервером'));
     }

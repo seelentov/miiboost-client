@@ -153,6 +153,15 @@ class AwgTunnelModule : Module() {
       "started"
     }
 
+    // The last crash not yet sent to support (null if none); ackCrash(timestamp) marks it sent.
+    AsyncFunction("lastCrash") {
+      CrashLog.last(context)
+    }
+
+    AsyncFunction("ackCrash") { timestamp: Double ->
+      CrashLog.ack(context, timestamp.toLong())
+    }
+
     Function("openVpnSettings") {
       appContext.throwingActivity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
     }

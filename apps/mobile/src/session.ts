@@ -3,7 +3,7 @@ import { Api, ApiError, LoginResult, LoginType, normalizeConfig, UserError, vipK
 import * as Crypto from 'expo-crypto';
 
 import Tunnel from '../modules/awg-tunnel';
-import { askNotifications, deviceId, httpFetch, platformName, store } from './platform';
+import { askNotifications, deviceId, deviceLabel, httpFetch, platformName, store } from './platform';
 
 export { deviceId, deviceLabel } from './platform';
 
@@ -80,6 +80,32 @@ export async function logout(): Promise<void> {
   await api.logout(await deviceId()).catch(() => {}); // offline logout still clears this phone
   for (const k of Object.values(K)) await store.del(k);
   api.token = '';
+}
+
+const CRASH_NAMES = { java: 'сбой приложения', native: 'сбой нативной части (AWG/Xray)', anr: 'зависание (ANR)' };
+const CHUNK = 3900; // the server takes up to 4000 characters per message
+
+/**
+ * The last crash (found on this launch) goes to support as a new ticket: what happened first, then the log
+ * in parts. Not marked sent when the network or the server refuses, so the next launch tries again.
+ */
+export async function reportCrash(): Promise<void> {
+  const c = await Tunnel.lastCrash();
+  if (!c) return;
+  // a new ticket needs an email: the one from the user's last ticket, else ours (replies still show in the app)
+  const email = (await api.supportTicket().catch(() => null))?.email || 'crash@miiboost.ru';
+  const form = new FormData();
+  form.append('email', email);
+  form.append('text', `Автоотчёт: ${CRASH_NAMES[c.kind]}, ${new Date(c.timestamp).toISOString()}\n${c.description}`.slice(0, CHUNK));
+  form.append('device_id', await deviceId());
+  form.append('platform', await deviceLabel());
+  const t = await api.supportSend(form);
+  for (let i = 0; i < c.log.length; i += CHUNK) {
+    const part = new FormData();
+    part.append('text', c.log.slice(i, i + CHUNK));
+    await api.supportSend(part, t.token);
+  }
+  await Tunnel.ackCrash(c.timestamp);
 }
 
 /**

@@ -39,6 +39,8 @@ const Tunnel = {
   },
   // Android only: the app opens the download link instead
   listApps: async () => [],
+  lastCrash: async () => null,
+  ackCrash: async (_timestamp: number) => {},
   installUpdate: async (_url: string): Promise<'permission' | 'started'> => {
     throw new Error('not on desktop');
   },

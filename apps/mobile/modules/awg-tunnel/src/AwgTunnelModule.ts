@@ -1,6 +1,6 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import { AppInfo, AwgTunnelModuleEvents, SiteSplit, Split, SplitMode, TunnelStatus } from './AwgTunnel.types';
+import { AppInfo, AwgTunnelModuleEvents, CrashReport, SiteSplit, Split, SplitMode, TunnelStatus } from './AwgTunnel.types';
 
 declare class AwgTunnelModule extends NativeModule<AwgTunnelModuleEvents> {
   /** Shows the Android VPN permission dialog if needed; false = the user declined. */
@@ -22,6 +22,10 @@ declare class AwgTunnelModule extends NativeModule<AwgTunnelModuleEvents> {
   setSites(mode: SplitMode, sites: string[]): Promise<void>;
   /** Android: downloads the APK and opens the system installer; 'permission' = install permission screen opened instead. */
   installUpdate(url: string): Promise<'permission' | 'started'>;
+  /** Android 11+: the last crash not sent to support yet, or null. */
+  lastCrash(): Promise<CrashReport | null>;
+  /** Marks the crash with this timestamp as sent. */
+  ackCrash(timestamp: number): Promise<void>;
 }
 
 export default requireNativeModule<AwgTunnelModule>('AwgTunnel');

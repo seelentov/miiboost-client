@@ -18,4 +18,6 @@ export type TunnelStatus = {
 export type SplitMode = 'off' | 'only' | 'except';
 export type Split = { mode: SplitMode; apps: string[] };
 export type SiteSplit = { mode: SplitMode; sites: string[] };
-export type AppInfo = { pkg: string; label: string; icon?: string }; // icon: PNG data URI
+/** A crash found in Android's exit history on the next launch; log = the crashed process's logcat tail. */
+export type CrashReport = { kind: 'java' | 'native' | 'anr'; description: string; timestamp: number; log: string };
+export type AppInfo ={ pkg: string; label: string; icon?: string }; // icon: PNG data URI
