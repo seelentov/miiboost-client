@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds the APK on a remote host (default `aggregate-build`, keeps the Mac free) and signs it here:
+# Builds the APK on a remote host (default `builder`, keeps the Mac free) and signs it here:
 # the release key never leaves this machine. Output: dist/miiboost-<version>.apk
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-HOST=${BUILD_HOST:-aggregate-build}
+HOST=${BUILD_HOST:-builder}
 VERSION=$(node -p "require('$ROOT/apps/mobile/app.json').expo.version")
 rsync -az --delete --exclude node_modules --exclude /apps/mobile/android --exclude /apps/mobile/ios \
   --exclude /dist --exclude /keystore --exclude /.git --exclude /.build \
