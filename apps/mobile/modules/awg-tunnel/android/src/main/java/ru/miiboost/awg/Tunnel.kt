@@ -142,7 +142,7 @@ object Tunnel : AwgTunnelIface {
       if (via == Via.VLESS) {
         if (state == AwgTunnelIface.State.UP && now - lastProbeAt >= PROBE_EVERY_MS) {
           lastProbeAt = now
-          if (runCatching { Xraybridge.check(PROBE_URL, 10_000) }.isSuccess) lastProbeOkMs = System.currentTimeMillis()
+          if (runCatching { XrayVpnService.onXray { Xraybridge.check(PROBE_URL, 10_000) } }.isSuccess) lastProbeOkMs = System.currentTimeMillis()
         }
         return
       }

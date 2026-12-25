@@ -8,6 +8,9 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.miiboost.xray.xraybridge.Xraybridge
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 
 /**
  * The VLESS fallback tunnel: a VpnService whose TUN fd goes to Xray-core (the xraybridge AAR).
@@ -51,7 +54,7 @@ class XrayVpnService : VpnService() {
       .establish() ?: throw IllegalStateException("VPN permission revoked")
     tun = fd
     val (sitesMode, sites) = Tunnel.sites(this)
-    Xraybridge.start(forAndroid(config, sitesMode, sites), fd.fd.toLong())
+    onXray { Xraybridge.start(forAndroid(config, sitesMode, sites), fd.fd.toLong()) }
   }
 
   /** Same split as the AWG tunnel; the app itself (and Xray's own sockets) always stays outside. */
@@ -75,7 +78,7 @@ class XrayVpnService : VpnService() {
   @Synchronized
   fun stopTunnel() {
     try {
-      Xraybridge.stop()
+      onXray { Xraybridge.stop() }
     } catch (e: Throwable) {
       Log.w(TAG, "xray stop", e)
     }
@@ -103,6 +106,18 @@ class XrayVpnService : VpnService() {
     private const val EXTRA_CONFIG = "config"
     private const val MTU = 1500
     @Volatile var instance: XrayVpnService? = null
+    private val xrayThreads = Executors.newCachedThreadPool() // not a single thread: stop() must not wait for a 10 s check()
+
+    /**
+     * Every Xraybridge call goes through here, and [f] must never call AmneziaWG. Each of the two libraries has its
+     * own Go runtime, and on Android 10+ both keep the thread's goroutine in the same TLS slot: a thread that has
+     * called one of them crashes (SIGSEGV) when it calls the other.
+     */
+    internal fun <T> onXray(f: () -> T): T = try {
+      xrayThreads.submit(Callable { f() }).get()
+    } catch (e: ExecutionException) {
+      throw e.cause ?: e
+    }
 
     fun start(context: Context, config: String) {
       context.startService(Intent(context, XrayVpnService::class.java).putExtra(EXTRA_CONFIG, config))
