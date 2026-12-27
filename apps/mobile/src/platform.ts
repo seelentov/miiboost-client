@@ -10,6 +10,8 @@ export const platformName: string = Platform.OS;
 /** Payment links are allowed everywhere but iOS (App Store rules). */
 export const canPay = Platform.OS !== 'ios';
 export const isAndroid = Platform.OS === 'android';
+/** Split tunneling by app works here. */
+export const canSplitApps = isAndroid;
 
 export const store = {
   get: (k: string) => SecureStore.getItemAsync(k),

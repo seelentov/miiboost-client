@@ -1,5 +1,8 @@
 {
   "bundle": {
-    "resources": { "wintun/wintun.dll": "wintun.dll" }
+    "resources": {
+      "wintun/wintun.dll": "wintun.dll",
+      "wintun/mullvad-split-tunnel.sys": "mullvad-split-tunnel.sys"
+    }
   }
 }

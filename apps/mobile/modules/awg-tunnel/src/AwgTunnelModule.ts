@@ -12,8 +12,10 @@ declare class AwgTunnelModule extends NativeModule<AwgTunnelModuleEvents> {
   forget(): Promise<void>;
   status(): Promise<TunnelStatus>;
   openVpnSettings(): void;
-  /** Android: apps with a launcher icon, for split tunneling. */
+  /** Android: apps with a launcher icon, Windows: programs with a shortcut or an open window; for split tunneling. */
   listApps(): Promise<AppInfo[]>;
+  /** Windows only: a program picked as an .exe file; null = the dialog was closed. */
+  pickApp(): Promise<AppInfo | null>;
   getSplit(): Promise<Split>;
   /** Saves split tunneling; a connected tunnel reconnects with it. */
   setSplit(mode: SplitMode, apps: string[]): Promise<void>;

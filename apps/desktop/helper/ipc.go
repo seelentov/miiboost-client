@@ -12,7 +12,7 @@ import (
 )
 
 // The app talks to the helper with one JSON line per connection:
-//   {"cmd":"up","config":"[Interface]...","sites_mode":"except","sites":["wikipedia.org","203.0.113.0/24"]} | {"cmd":"down"} | {"cmd":"status"} | {"cmd":"version"}
+//   {"cmd":"up","config":"[Interface]...","sites_mode":"except","sites":["wikipedia.org","203.0.113.0/24"],"apps_mode":"only","apps":["C:\\Games\\game.exe"]} | {"cmd":"down"} | {"cmd":"status"} | {"cmd":"version"}
 // and gets one JSON line back: {"error":"..."} or the Status / {"version":"..."}.
 
 // version is set at build time (-ldflags "-X main.version=..."); the app reinstalls an older helper on macOS.
@@ -24,6 +24,9 @@ type request struct {
 	// split tunneling by site: "except" | "only" | "" with host names or IPv4 addresses/networks
 	SitesMode string   `json:"sites_mode"`
 	Sites     []string `json:"sites"`
+	// split tunneling by program (Windows): "except" | "only" | "" with paths of .exe files
+	AppsMode string   `json:"apps_mode"`
+	Apps     []string `json:"apps"`
 }
 
 type Status struct {
@@ -82,7 +85,11 @@ func handle(t Tunnel, req request) (res response) {
 	case "up":
 		c, err := Parse(req.Config)
 		if err == nil {
-			applySites(c, req.SitesMode, req.Sites)
+			applyApps(c, req.AppsMode, req.Apps)
+			// "only" picks by program, not by route: the site list has nothing to act on
+			if c.AppsMode != "only" {
+				applySites(c, req.SitesMode, req.Sites)
+			}
 			err = t.Up(c)
 		}
 		if err != nil {

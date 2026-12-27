@@ -20,4 +20,4 @@ export type Split = { mode: SplitMode; apps: string[] };
 export type SiteSplit = { mode: SplitMode; sites: string[] };
 /** A crash found in Android's exit history on the next launch; log = the crashed process's logcat tail. */
 export type CrashReport = { kind: 'java' | 'native' | 'anr'; description: string; timestamp: number; log: string };
-export type AppInfo ={ pkg: string; label: string; icon?: string }; // icon: PNG data URI
+export type AppInfo = { pkg: string; label: string; icon?: string }; // pkg: package name, on Windows the path of the .exe; icon: PNG data URI

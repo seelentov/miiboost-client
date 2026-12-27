@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import Tunnel from '../../modules/awg-tunnel';
-import { appVersion, confirmAsk, isAndroid } from '../platform';
+import { appVersion, canSplitApps, confirmAsk, isAndroid } from '../platform';
 import { Account, logout } from '../session';
 import { Pressable, Btn, Card, Eyebrow, F, Hint, Option, Screen, ThemePref, TopBar, setThemePref, useTheme, useThemePref } from '../ui';
 
@@ -78,7 +78,7 @@ export function Settings({
       <Option
         icon="split"
         title="Раздельный туннель"
-        sub={isAndroid ? 'Выбрать приложения и сайты, которые работают без VPN или только через него' : 'Выбрать сайты, которые работают без VPN или только через него'}
+        sub={canSplitApps ? 'Выбрать приложения и сайты, которые работают без VPN или только через него' : 'Выбрать сайты, которые работают без VPN или только через него'}
         onPress={onSplit}
       />
 

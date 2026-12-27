@@ -1,10 +1,10 @@
-// Split tunneling, like AmneziaVPN: by app (Android) and by site (everywhere): all, all but the picked ones, or only them.
+// Split tunneling, like AmneziaVPN: by app (Android, Windows) and by site (everywhere): all, all but the picked ones, or only them.
 import { MAX_SITES, siteFrom, userMessage } from '@miiboost/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Text, View } from 'react-native';
 
 import Tunnel, { AppInfo, SplitMode } from '../../modules/awg-tunnel';
-import { isAndroid } from '../platform';
+import { canSplitApps, isAndroid } from '../platform';
 import { Btn, Card, ErrorText, Eyebrow, F, Hint, Input, Pressable, Screen, TopBar, useTheme } from '../ui';
 
 const APP_MODES: [SplitMode, string, string][] = [
@@ -22,7 +22,7 @@ const key = (xs: Iterable<string>) => [...xs].sort().join(',');
 
 export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const { C, s } = useTheme();
-  const [apps, setApps] = useState<AppInfo[] | null>(isAndroid ? null : []);
+  const [apps, setApps] = useState<AppInfo[] | null>(canSplitApps ? null : []);
   const [mode, setMode] = useState<SplitMode>('off');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [siteMode, setSiteMode] = useState<SplitMode>('off');
@@ -41,8 +41,8 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     Promise.all([
-      isAndroid ? Tunnel.listApps() : Promise.resolve([] as AppInfo[]),
-      isAndroid ? Tunnel.getSplit() : Promise.resolve({ mode: 'off' as SplitMode, apps: [] as string[] }),
+      canSplitApps ? Tunnel.listApps() : Promise.resolve([] as AppInfo[]),
+      canSplitApps ? Tunnel.getSplit() : Promise.resolve({ mode: 'off' as SplitMode, apps: [] as string[] }),
       Tunnel.getSites(),
     ])
       .then(([list, sp, si]) => {
@@ -63,7 +63,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     const list = apps ?? [];
-    return t ? list.filter((a) => a.label.toLowerCase().includes(t) || a.pkg.includes(t)) : list;
+    return t ? list.filter((a) => a.label.toLowerCase().includes(t) || a.pkg.toLowerCase().includes(t)) : list;
   }, [apps, q]);
 
   const shownSites = useMemo(() => {
@@ -74,6 +74,8 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
   const appsDirty = mode !== saved.current.mode || (mode !== 'off' && key(picked) !== saved.current.apps);
   const sitesDirty = siteMode !== saved.current.siteMode || (siteMode !== 'off' && key(onSites) !== saved.current.sites);
   const dirty = appsDirty || sitesDirty;
+  // Windows "only" works by program, not by address: helper/ipc.go ignores the sites
+  const siteSplitOff = !isAndroid && mode === 'only';
   const emptyOnly = (mode === 'only' && picked.size === 0) || (siteMode === 'only' && onSites.length === 0);
 
   const toggle = (pkg: string) => {
@@ -84,6 +86,14 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
       else n.add(pkg);
       return n;
     });
+  };
+
+  const addApp = async () => {
+    const app = await Tunnel.pickApp().catch(() => null);
+    if (!app) return;
+    setDone(false);
+    setApps((list) => [app, ...(list ?? []).filter((a) => a.pkg !== app.pkg)]);
+    setPicked((p) => new Set(p).add(app.pkg));
   };
 
   const addSite = () => {
@@ -149,18 +159,19 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
 
   return (
     <Screen top={<TopBar onBack={onBack} title="Раздельный туннель" />}>
-      {isAndroid && (
+      {canSplitApps && (
         <Card>
           <Eyebrow>Приложения</Eyebrow>
           {modes(APP_MODES, mode, setMode)}
         </Card>
       )}
 
-      {isAndroid && mode !== 'off' && (
+      {canSplitApps && mode !== 'off' && (
         <Card>
           <Eyebrow>{mode === 'except' ? 'Приложения без VPN' : 'Приложения через VPN'}</Eyebrow>
           <Hint>{picked.size ? `Выбрано: ${picked.size}` : 'Отметьте приложения в списке'}</Hint>
           <Input value={q} onChangeText={setQ} placeholder="Поиск приложения" autoCapitalize="none" autoCorrect={false} />
+          {!isAndroid && <Btn title="Добавить программу (.exe)" kind="ghost" onPress={addApp} />}
           {apps === null && !error ? (
             <ActivityIndicator color={C.signal} />
           ) : (
@@ -197,6 +208,7 @@ export function SplitTunnel({ onBack }: { onBack: () => void }) {
 
       <Card>
         <Eyebrow>Сайты</Eyebrow>
+        {siteSplitOff && <Hint>Не действует, пока для приложений выбрано «Только выбранные».</Hint>}
         {modes(SITE_MODES, siteMode, setSiteMode)}
       </Card>
 

@@ -21,6 +21,12 @@ type Config struct {
 	Awg        [][2]string // obfuscation options, lower-case UAPI names (jc, s1, h1, i1...)
 	Peer       Peer
 	Bypass     []netip.Prefix // split tunneling: hosts routed around the tunnel (macOS, Linux)
+
+	// Windows, never read from the config text
+	AppsMode     string   // split tunneling by program: "except" | "only" | ""
+	Apps         []string // C:\...\*.exe
+	TableOff     bool     // the tunnel service adds no routes and no kill switch
+	NoKillSwitch bool     // see dropKillSwitch
 }
 
 type Peer struct {
@@ -119,6 +125,9 @@ func (c *Config) String() string {
 		b.WriteString("DNS = " + join(c.DNS) + "\n")
 	}
 	fmt.Fprintf(&b, "MTU = %d\n", c.MTU)
+	if c.TableOff {
+		b.WriteString("Table = off\n")
+	}
 	for _, kv := range c.Awg {
 		fmt.Fprintf(&b, "%s = %s\n", awgName(kv[0]), kv[1])
 	}

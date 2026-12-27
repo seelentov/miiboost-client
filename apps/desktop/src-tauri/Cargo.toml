@@ -21,6 +21,9 @@ sha2 = "0.10"
 machine-uid = "0.5"
 os_info = "3"
 
+[target.'cfg(windows)'.dependencies]
+rfd = "0.15"
+
 [profile.release]
 strip = true
 lto = true

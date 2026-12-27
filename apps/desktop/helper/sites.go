@@ -34,6 +34,7 @@ func applySites(c *Config, mode string, sites []string) {
 	if runtime.GOOS == "windows" {
 		// the tunnel service routes AllowedIPs itself: give it everything but the sites
 		c.Peer.AllowedIPs = exclude(c.Peer.AllowedIPs, hosts)
+		c.dropKillSwitch() // or the sites are blocked instead of going directly
 		return
 	}
 	c.Bypass = hosts // netUp routes them via the gateway, like the endpoint

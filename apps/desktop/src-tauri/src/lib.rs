@@ -118,10 +118,39 @@ async fn tunnel_prepare(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
-async fn tunnel_up(config: String, sites_mode: Option<String>, sites: Option<Vec<String>>) -> Result<(), String> {
-    // split tunneling by site: the helper resolves the sites and routes them (see helper/sites.go)
-    let req = json!({"cmd": "up", "config": config, "sites_mode": sites_mode.unwrap_or_default(), "sites": sites.unwrap_or_default()});
+async fn tunnel_up(config: String, sites_mode: String, sites: Vec<String>, apps_mode: String, apps: Vec<String>) -> Result<(), String> {
+    // split tunneling: by site (helper/sites.go) and, on Windows, by program (helper/split_windows.go)
+    let req = json!({"cmd": "up", "config": config, "sites_mode": sites_mode, "sites": sites, "apps_mode": apps_mode, "apps": apps});
     helper_async(req).await.map(|_| ())
+}
+
+/// Windows: programs to pick for split tunneling, [{pkg: path of the .exe, label, icon}].
+#[tauri::command]
+async fn list_apps() -> Result<Value, String> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(|| {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let out = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", include_str!("../windows/list-apps.ps1")])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Ok(json!([]))
+}
+
+/// Windows: a program that is not in the list, picked as a file; null when the dialog is closed.
+#[tauri::command]
+async fn pick_app() -> Option<String> {
+    #[cfg(windows)]
+    return rfd::AsyncFileDialog::new().add_filter("Программы", &["exe"]).pick_file().await.map(|f| f.path().to_string_lossy().into_owned());
+    #[cfg(not(windows))]
+    None
 }
 
 #[tauri::command]
@@ -226,7 +255,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
-        .invoke_handler(tauri::generate_handler![device_info, tunnel_prepare, tunnel_up, tunnel_down, tunnel_status, ping])
+        .invoke_handler(tauri::generate_handler![device_info, tunnel_prepare, tunnel_up, tunnel_down, tunnel_status, ping, list_apps, pick_app])
         .setup(|app| Ok(setup_tray(app)?))
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {

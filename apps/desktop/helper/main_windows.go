@@ -98,6 +98,8 @@ func uninstall() error {
 	defer m.Disconnect()
 	removeService(m, tunnelService)
 	removeService(m, helperService)
+	stopSplit(nil) // a loaded driver keeps its file locked for the update
+	setSystemDNS(nil)
 	os.Remove(confPath())
 	return nil
 }
@@ -132,6 +134,10 @@ func (h *helperSvc) Execute(_ []string, r <-chan svc.ChangeRequest, changes chan
 		return false, 1
 	}
 	t := &winTunnel{}
+	if !t.Status().Connected { // after a power cut
+		stopSplit(nil)
+		setSystemDNS(nil)
+	}
 	go serve(l, t)
 	changes <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for c := range r {
@@ -148,15 +154,39 @@ func (h *helperSvc) Execute(_ []string, r <-chan svc.ChangeRequest, changes chan
 	return false, 0
 }
 
-type winTunnel struct{}
+type winTunnel struct{ split *splitter }
 
-func (winTunnel) Up(c *Config) error {
+func (t *winTunnel) Up(c *Config) (err error) {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
 	}
 	defer m.Disconnect()
-	removeService(m, tunnelService)
+	t.Down()
+	if c.AppsMode != "" {
+		apps := ntPaths(c.Apps)
+		if len(apps) > 0 { // else every picked program is gone: all through the tunnel
+			if c.AppsMode == "only" {
+				c.TableOff = true
+			} else {
+				c.dropKillSwitch()
+			}
+			// before the tunnel, so the picked programs never see the wrong route
+			if t.split, err = startSplit(c, apps); err != nil {
+				return err
+			}
+		}
+	}
+	defer func() {
+		if err != nil {
+			t.Down()
+		}
+	}()
+	if (c.TableOff || c.NoKillSwitch) && len(c.DNS) > 0 {
+		if err := setSystemDNS(c.DNS); err != nil {
+			return err
+		}
+	}
 	p := confPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
@@ -187,18 +217,21 @@ func (winTunnel) Up(c *Config) error {
 	return s.Start()
 }
 
-func (winTunnel) Down() error {
+func (t *winTunnel) Down() error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
 	}
 	defer m.Disconnect()
 	removeService(m, tunnelService)
+	stopSplit(t.split)
+	t.split = nil
 	os.Remove(confPath())
+	setSystemDNS(nil)
 	return nil
 }
 
-func (winTunnel) Status() Status {
+func (*winTunnel) Status() Status {
 	m, err := mgr.Connect()
 	if err != nil {
 		return Status{}

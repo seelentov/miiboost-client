@@ -12,6 +12,8 @@ const ua = navigator.userAgent;
 export const platformName = /Windows/.test(ua) ? 'windows' : /Mac OS X|Macintosh/.test(ua) ? 'macos' : 'linux';
 export const canPay = true;
 export const isAndroid = false;
+/** Split tunneling by app works here (needs the Windows driver of the helper). */
+export const canSplitApps = platformName === 'windows';
 
 /** Resolves when appVersion() and the device id are known; App waits for it before the first screen. */
 export const ready: Promise<void> = invoke<Info>('device_info').then((i) => {
