@@ -23,6 +23,8 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/conn"
 	"github.com/amnezia-vpn/amneziawg-go/device"
 	"github.com/amnezia-vpn/amneziawg-go/tun/tuntest"
+	"github.com/amnezia-vpn/amneziawg-windows/tunnel/winipcfg"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -129,7 +131,7 @@ func TestE2E(t *testing.T) {
 
 	// two copies of curl; the picked one has spaces and Cyrillic in its path
 	curl := func(dir string) string {
-		d := filepath.Join(t.TempDir(), dir)
+		d := filepath.Join(filepath.Dir(helper), dir) // not TempDir: it is C:\Users\RUNNER~1\..., programs are started by long paths
 		os.MkdirAll(d, 0o755)
 		b, err := os.ReadFile(`C:\Windows\System32\curl.exe`)
 		if err != nil {
@@ -157,7 +159,18 @@ func TestE2E(t *testing.T) {
 			}
 			time.Sleep(500 * time.Millisecond)
 		}
-		time.Sleep(2 * time.Second)
+		// Windows checks a new address for a few seconds before using it
+		for i := 0; i < 20; i++ {
+			rows, _ := winipcfg.GetUnicastIPAddressTable(windows.AF_INET)
+			for j := range rows {
+				if rows[j].Address.IP().String() == "10.99.0.2" && rows[j].DadState == winipcfg.DadStatePreferred {
+					time.Sleep(1500 * time.Millisecond) // a tick of splitter.sync
+					return
+				}
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		t.Fatal("the tunnel address is not ready")
 	}
 	// goes checks one program and address over TCP: directly, or into the tunnel
 	goes := func(exe, ip string, tunnel bool) {
