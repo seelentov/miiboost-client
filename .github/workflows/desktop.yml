@@ -63,7 +63,7 @@ jobs:
         run: |
           curl -fsSLo wintun.zip https://www.wintun.net/builds/wintun-0.14.1.zip
           echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  wintun.zip" | sha256sum -c
-          unzip -q wintun.zip
+          /c/Windows/System32/tar.exe -xf wintun.zip # the image has no unzip
           mkdir -p apps/desktop/src-tauri/wintun
           cp wintun/bin/amd64/wintun.dll apps/desktop/src-tauri/wintun/
       # signed by Microsoft; source: github.com/mullvad/win-split-tunnel 1.3.1.0
