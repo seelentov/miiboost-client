@@ -204,6 +204,13 @@ func TestE2E(t *testing.T) {
 		goes(picked, direct, false)
 	}
 
+	state := func() {
+		if !t.Failed() {
+			return
+		}
+		out, _ := exec.Command("powershell", "-NoProfile", "-Command", "Get-NetIPAddress | ft InterfaceAlias,IPAddress,AddressState,PrefixLength; Get-NetIPInterface | ft InterfaceAlias,AddressFamily,ConnectionState,InterfaceMetric,NlMtu; route print; Get-ChildItem 'C:/Program Files/*/Data/log.bin' | ForEach-Object { $_.FullName; [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($_.FullName)) -replace '[^\\x20-\\x7e]+', [char]10 }").CombinedOutput()
+		t.Logf("%s", out)
+	}
 	t.Run("apps except", func(t *testing.T) {
 		up(request{AppsMode: "except", Apps: []string{picked, `C:\gone.exe`}})
 		goes(picked, direct, false)
@@ -211,6 +218,7 @@ func TestE2E(t *testing.T) {
 		udp(picked, false)
 		udp(plain, true)
 		dnsInTunnel()
+		state()
 	})
 	t.Run("apps only", func(t *testing.T) { // straight from the other mode, as "Сохранить" does
 		up(request{AppsMode: "only", Apps: []string{picked}})
@@ -238,6 +246,7 @@ func TestE2E(t *testing.T) {
 	t.Run("full tunnel", func(t *testing.T) {
 		up(request{})
 		goes(plain, direct, true)
+		state()
 		clean()
 	})
 	t.Run("uninstall while on", func(t *testing.T) { // what an update does
