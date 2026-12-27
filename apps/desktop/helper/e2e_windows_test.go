@@ -182,12 +182,13 @@ func TestE2E(t *testing.T) {
 			t.Errorf("%s → %s: want tunnel=%v, got %q %v, seen in tunnel: %v", name, ip, tunnel, out, err, saw)
 		}
 	}
-	// UDP sockets take another path in the driver: curl's TFTP is a plain UDP client
+	// UDP sockets take another path in the driver: curl's TFTP is a plain UDP client. Not to 1.1.1.1: that is
+	// the tunnel's DNS server, which "only" routes into the tunnel for everyone
 	udp := func(exe string, tunnel bool) {
 		t.Helper()
 		p.reset()
-		exec.Command(exe, "-s", "-m", "3", "tftp://"+direct+"/x").Run()
-		if saw := p.saw("udp " + direct); saw != tunnel {
+		exec.Command(exe, "-s", "-m", "3", "tftp://"+other+"/x").Run()
+		if saw := p.saw("udp " + other); saw != tunnel {
 			t.Errorf("UDP %s: want tunnel=%v, got %v", filepath.Base(filepath.Dir(exe)), tunnel, saw)
 		}
 	}

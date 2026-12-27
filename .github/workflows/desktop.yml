@@ -88,6 +88,16 @@ jobs:
           node -e 'const a=JSON.parse(require("fs").readFileSync("apps.json","utf8"));console.log(a.map(x=>x.label+" | "+x.pkg+" | icon "+x.icon.length).join("\n"));if(!a.length||!a.some(x=>x.icon))process.exit(1)'
       - name: Build
         run: cd apps/desktop && npx tauri build --target ${{ matrix.target }}
+      - name: Install it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $dir = Split-Path ((Get-CimInstance Win32_Service -Filter "Name='MiiBoostHelper'").PathName -replace '^"?(.+?\.exe).*', '$1')
+          Get-ChildItem $dir | Format-Table Name, Length
+          Get-Service MiiBoostHelper
+          if (-not (Test-Path "$dir/mullvad-split-tunnel.sys") -or (Get-Service MiiBoostHelper).Status -ne 'Running') { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: miiboost-${{ matrix.target }}
