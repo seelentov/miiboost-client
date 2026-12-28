@@ -116,9 +116,12 @@ export function Connect({
       .then((v) => v && versionLess(current, v.latest) && setUpdate({ url: v.url, required: versionLess(current, v.min) }))
       .catch(() => {});
     const poll = setInterval(refreshStatus, 2000);
+    // the server counts the time left: without this "осталось 59 мин" stands still while the screen is open
+    const mePoll = setInterval(refreshMe, 60000);
     const sub = AppState.addEventListener('change', (st) => st === 'active' && (refreshStatus(), refreshMe()));
     return () => {
       clearInterval(poll);
+      clearInterval(mePoll);
       sub.remove();
     };
   }, [refreshStatus, refreshMe]);
