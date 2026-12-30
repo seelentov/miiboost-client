@@ -44,6 +44,14 @@ var sublayers = [2]windows.GUID{
 	{Data1: 0x6d696962, Data2: 0x6f6f, Data3: 0x4001, Data4: [8]byte{0x9b, 0x1e, 0x5d, 0x2a, 0x71, 0x0c, 0x33, 0x02}},
 }
 
+// Other programs with the same driver, by its service name. Only one copy can be loaded, and theirs stays
+// loaded until a reboot. Not unloaded here: old versions of the driver can crash Windows on unload.
+var driverOwners = map[string]string{
+	"AmneziaVPNSplitTunnel": "AmneziaVPN", // loaded at boot by its background service
+	"MozillaVPNSplitTunnel": "Mozilla VPN",
+	"mullvad-split-tunnel":  "Mullvad VPN",
+}
+
 type splitter struct {
 	dev        windows.Handle
 	only       bool
@@ -148,6 +156,11 @@ func loadDriver() error {
 		return err
 	}
 	defer m.Disconnect()
+	for service, program := range driverOwners {
+		if isRunning(m, service) {
+			return fmt.Errorf("busy: %s", program) // the app names the program (index.web.ts)
+		}
+	}
 	name, _ := windows.UTF16PtrFromString(splitService)
 	title, _ := windows.UTF16PtrFromString("Mii Boost: выбор приложений")
 	path, err := windows.UTF16PtrFromString(filepath.Join(filepath.Dir(self), splitFile))
@@ -172,6 +185,16 @@ func loadDriver() error {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return errors.New("the driver did not start")
+}
+
+func isRunning(m *mgr.Mgr, service string) bool {
+	s, err := m.OpenService(service)
+	if err != nil {
+		return false
+	}
+	defer s.Close()
+	st, err := s.Query()
+	return err == nil && st.State == svc.Running
 }
 
 // openDriver returns the driver's device in the clean "started" state.

@@ -34,8 +34,13 @@ const up = async (config: string) => {
     await invoke<void>('tunnel_up', { config, sitesMode: mode === 'off' ? '' : mode, sites, appsMode: a.mode === 'off' ? '' : a.mode, apps: a.apps });
   } catch (e) {
     // helper/split_windows.go: the driver did not load, most often because another VPN holds the same one
-    if (String(e).startsWith('split:')) {
-      throw new UserError('Не удалось включить выбор приложений. Закройте другие VPN-программы и попробуйте ещё раз или выберите «Все приложения через VPN» в настройках раздельного туннеля');
+    const reason = String(e).match(/^split: (.*)/s)?.[1];
+    const owner = reason?.match(/^busy: (.+)/)?.[1];
+    if (owner) {
+      throw new UserError(`Выбор приложений занят программой ${owner}, даже если она закрыта. Удалите ${owner} или отключите службу этой программы в Windows, затем перезагрузите компьютер. Либо выберите «Все приложения через VPN» в настройках раздельного туннеля`);
+    }
+    if (reason) {
+      throw new UserError(`Не удалось включить выбор приложений. Закройте другие VPN-программы, перезагрузите компьютер и попробуйте ещё раз или выберите «Все приложения через VPN» в настройках раздельного туннеля. Код для поддержки: ${reason}`);
     }
     throw e;
   }

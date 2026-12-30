@@ -263,6 +263,27 @@ func TestE2E(t *testing.T) {
 		state()
 		clean()
 	})
+	t.Run("driver held by AmneziaVPN", func(t *testing.T) {
+		const theirs = "AmneziaVPNSplitTunnel"
+		sys := filepath.Join(filepath.Dir(helper), splitFile)
+		if out, err := exec.Command("sc", "create", theirs, "type=", "kernel", "start=", "demand", "binPath=", sys).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		defer exec.Command("sc", "delete", theirs).Run()
+		if out, err := exec.Command("sc", "start", theirs).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		res := ask(t, request{Cmd: "up", Config: conf, AppsMode: "except", Apps: []string{picked}})
+		if res.Error != "split: busy: AmneziaVPN" {
+			t.Errorf("got %q", res.Error)
+		}
+		if out, err := exec.Command("sc", "stop", theirs).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		time.Sleep(2 * time.Second)
+		up(request{AppsMode: "except", Apps: []string{picked}}) // works again once it is gone
+		clean()
+	})
 	t.Run("uninstall while on", func(t *testing.T) { // what an update does
 		up(request{AppsMode: "only", Apps: []string{picked}})
 		if out, err := exec.Command(helper, "uninstall").CombinedOutput(); err != nil {
